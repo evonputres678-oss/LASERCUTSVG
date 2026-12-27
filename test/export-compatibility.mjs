@@ -110,6 +110,9 @@ await assert.rejects(importPDFVector(Buffer.from('%PDF-1.4\n1 0 obj << /Test <12
 console.log('PASS operation filtering, estimates, preview, calibration card, DXF units and malformed PDF');
 
 await settle();
+// Featured designs change with each release; find the exact fixture by search.
+const search=$('#shQ'); assert.ok(search,'gallery search'); search.value='Café menu QR sign';
+search.dispatchEvent(new w.KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
 await until(()=>$('#showcase [data-scid="nx2-qr-cafe"]'),'QR cafe gallery');
 $('#showcase [data-scid="nx2-qr-cafe"]').click();
 await settle();

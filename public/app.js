@@ -1742,7 +1742,14 @@ window.addEventListener('popstate', () => {
   if (open) { nav.closing = true; try { open.close ? open.close() : open.removeAttribute('open'); } finally { setTimeout(() => { nav.closing = false; }, 0); } return; }
   if (pe.on) { pe.on = false; pe.sel = []; pe.dirty = false; peRebuild(); render(); return; }
   const shop = document.getElementById('showcase') || document.querySelector('.shop');
-  if (shop) { shop.scrollIntoView({ behavior: 'smooth', block: 'start' }); toast(tr('Back to the ready designs.')); }
+  if (shop) setTimeout(() => {
+    // Native history restoration happens after popstate. Navigate in the next
+    // task so it cannot pull the page (or keyboard focus) back off the results.
+    if (document.querySelector('dialog[open]') || pe.on) return;
+    shop.focus({ preventScroll: true });
+    shop.scrollIntoView({ behavior: 'auto', block: 'start' });
+    toast(tr('Back to the ready designs.'));
+  }, 0);
 });
 
 // ---------- help: a ? button on every section explains its steps and uses ----------
@@ -2902,17 +2909,12 @@ let fxMeta = null, shopFxAsked = false;
 fetch(BASE + 'free/meta.json').then(r => r.ok ? r.json() : null).then(m => { if (m?.cats) { fxMeta = m; shopSoon(); } }).catch(() => {});
 let shopRefreshT = null;
 function shopSoon() {
-  // Metadata and the free-shape library may finish together. Coalesce their redraws,
-  // and never replace a search input while the user is typing a not-yet-submitted query.
+  // The gallery controls stay mounted. Refresh metadata for the committed query
+  // without changing a draft query, its selection, or the user's keyboard focus.
   if (shopRefreshT != null) return;
   shopRefreshT = setTimeout(() => {
     shopRefreshT = null;
-    if (!$('#showcase')) return;
-    const q = $('#shQ'), focused = q && document.activeElement === q;
-    if (focused && q.value.trim() !== shop.q) return;
-    const selection = focused ? [q.selectionStart, q.selectionEnd] : null;
     renderShowcase();
-    if (selection) { const n = $('#shQ'); n.focus(); n.setSelectionRange(...selection); }
   }, 0);
 }
 function shopFree() {
@@ -2927,6 +2929,10 @@ function shopFree() {
 const FEATURED_GROUPS = ['fresh','home','family','games','office','love','christmas','faith','makers','flat3d','kids','new'];
 const FEATURED = [0, 1].flatMap(i => FEATURED_GROUPS.map(k => SHOWCASE[k]?.[i]).filter(Boolean));
 const shop = { cat: 'featured', page: 1, sort: '', filter: '', q: '' };
+const SHOP_CATS = [['featured', 'Featured designs'], ['new', 'New designs'], ['all', 'All designs'], ...Object.entries(SHOP_GROUPS).map(([k, l]) => ['g:' + k, l]), ['g:free', '★ Free shapes']];
+const SHOP_MINE = [['fav', 'My favourites'], ['recent', 'Recently opened']];
+const freshOrder = new Map(FRESH_IDS.map((id, i) => [id, i]));
+const sectionOrder = new Map(SHOP_NEW.map((id, i) => [id, i]));
 const sectionItems = new Map(GALLERY.map(sec => [sec.id, sec.items.map(it => GAL_ITEMS.get(it.id))]));
 const readyByCategory = new Map();
 function readyItems(cat) {
@@ -2949,8 +2955,13 @@ function shopItems() {
   list = list.concat(shopFree());
   const seen = new Set(); list = list.filter(x => !seen.has(x.it.id) && seen.add(x.it.id));
   if (shop.filter) { const keep = galFilter; galFilter = shop.filter; list = list.filter(x => galPass(x.it.id)); galFilter = keep; }
-  if (shop.sort === 'new') { const newest = new Map(FRESH_IDS.map((id, i) => [id, i])); const order = new Map(SHOP_NEW.map((id, i) => [id, i])); const rank = x => newest.get(x.it.id) ?? FRESH_IDS.length + (order.get(x.sec.id) ?? 99); list = [...list].sort((x, y) => rank(x) - rank(y)); }
-  else if (shop.sort === 'az') list = [...list].sort((x, y) => tr(x.it.title).localeCompare(tr(y.it.title)));
+  if (shop.sort === 'new') {
+    const rank = x => freshOrder.get(x.it.id) ?? FRESH_IDS.length + (sectionOrder.get(x.sec.id) ?? 99);
+    list = [...list].sort((x, y) => rank(x) - rank(y));
+  } else if (shop.sort === 'az') {
+    const order = new Intl.Collator(currentLang(), { sensitivity: 'base', numeric: true });
+    list = list.map(x => [x, tr(x.it.title)]).sort((a, b) => order.compare(a[1], b[1])).map(([x]) => x);
+  }
   else if (shop.sort) { const keep = galSort; galSort = shop.sort; const its = galOrder(list.map(x => x.it)); galSort = keep; const by = new Map(list.map(x => [x.it.id, x])); list = its.map(it => by.get(it.id)); }
   return list;
 }
@@ -2969,69 +2980,219 @@ function pageList(n, cur) {
   if (a > 2) out.push('…'); for (let i = a; i <= b; i++) out.push(i); if (b < n - 1) out.push('…'); out.push(n);
   return out;
 }
-function renderShowcase() {
-  const root = $('#showcase'); if (!root) return;
-  loadGalMeta();
-  const favs = readIds(FAV_KEY), list = shopItems(), total = list.length, pages = Math.max(1, Math.ceil(total / SHOP_PER));
-  shop.page = Math.min(Math.max(1, shop.page), pages);
-  const from = (shop.page - 1) * SHOP_PER, shown = list.slice(from, from + SHOP_PER);
-  const cats = [['featured', 'Featured designs'], ['new', 'New designs'], ['all', 'All designs'], ...Object.entries(SHOP_GROUPS).map(([k, l]) => ['g:' + k, l]), ['g:free', '★ Free shapes']];
-  const mine = [['fav', 'My favourites'], ['recent', 'Recently opened']];
-  const catBtn = ([k, l]) => `<button type="button" class="shcat${!shop.q && shop.cat === k ? ' on' : ''}" data-shcat="${k}" aria-pressed="${!shop.q && shop.cat === k}"><span>${esc(l)}</span><em>${shopCount(k)}</em></button>`;
-  const fxCard = ({ it, sec, fx }) => `<article class="shcard shfx"><button type="button" class="shpicbtn" data-shfx="${esc(fx[0])}" aria-label="${esc(it.title)}"><span class="shpic fxpic">${fxSvg(fx, ' aria-hidden="true"')}<em class="shbadge">Free file</em></span></button>` +
-    `<div class="shbody"><small class="shsec">${esc(sec.label)}</small><b class="shtitle">${esc(it.title)}</b><small class="gmeta"><span>Shape to cut or engrave</span><span>${esc(fxPack?.sets[fx[5]]?.lic || '')}</span></small>` +
-    `<div class="shact"><button type="button" class="shopen" data-shfx="${esc(fx[0])}">Customize</button><button type="button" class="small ghost" data-shfxadd="${esc(fx[0])}" title="Put it on the design or project you have open">Add</button></div></div></article>`;
-  const card = x => x.fx ? fxCard(x) : galCard(x);
-  const galCard = ({ it, sec }) => { const on = favs.includes(it.id), m = GAL_META?.[it.id], isNew = FRESH_SET.has(it.id) || SHOP_NEW.slice(0, 2).includes(sec.id);
-    return `<article class="shcard"><button type="button" class="shpicbtn" data-scid="${esc(it.id)}" aria-label="${esc(it.title)}"><span class="shpic"><img src="${BASE}gallery/${esc(it.pic || it.id)}.png?v=${GAL_V}" alt="" loading="lazy" decoding="async" onerror="this.remove()">` +
-      `<em class="shbadge">${isNew ? 'New' : 'Free'}</em>${m ? `<em class="shlv lv-${m[6]}">${m[6] === 'easy' ? 'Easy' : m[6] === 'medium' ? 'Medium' : 'Takes time'}</em>` : ''}</span></button>` +
-      `<div class="shbody"><small class="shsec">${esc(sec.label)}</small><b class="shtitle">${esc(it.title)}</b>${metaHtml(it.id)}` +
-      `<div class="shact"><button type="button" class="shopen" data-scid="${esc(it.id)}">Customize</button><button type="button" class="favbtn${on ? ' on' : ''}" data-shfav="${esc(it.id)}" aria-pressed="${on}" title="${on ? 'Remove from my favourites' : 'Add to my favourites'}" aria-label="${on ? 'Remove from my favourites' : 'Add to my favourites'}">${on ? '★' : '☆'}</button></div></div></article>`; };
-  const pl = pageList(pages, shop.page);
+// Mount controls once: a category, sort, search input or filter never loses
+// its DOM identity or focus just because cards/metadata change.
+let shopRoot = null, shopSearchT = null, shopComposing = false;
+const SHOP_SEARCH_DELAY = 180;
+function cancelShopSearch() { clearTimeout(shopSearchT); shopSearchT = null; }
+function setShopQuery(text) {
+  cancelShopSearch(); shopComposing = false;
+  shop.q = String(text || '').trim(); shop.page = 1;
+  const q = $('#shQ');
+  if (q && q.value !== shop.q) q.value = shop.q;
+}
+function commitShopQuery(draw = true) {
+  cancelShopSearch();
+  const q = $('#shQ'); if (!q || shopComposing) return false;
+  const next = q.value.trim();
+  if (next === shop.q) return false;
+  shop.q = next; shop.page = 1;
+  if (draw) renderShowcase();
+  return true;
+}
+function scheduleShopSearch() {
+  cancelShopSearch();
+  if (!shopComposing) shopSearchT = setTimeout(() => commitShopQuery(), SHOP_SEARCH_DELAY);
+}
+function replaceShopHTML(el, html) {
+  if (el._shopSource !== html) { el.innerHTML = html; el._shopSource = html; }
+}
+function setShopText(el, text) {
+  if (el._shopText !== text) { el.textContent = text; el._shopText = text; }
+}
+function shopSuggestionOptions() {
+  const list = $('#shSug');
+  if (list) replaceShopHTML(list, SHOP_SUGGEST.map(w => `<option value="${esc(tr(w))}"></option>`).join(''));
+}
+function focusShopResult() {
+  const count = $('#shCount');
+  count?.focus({ preventScroll: true });
+}
+function updateShopCounts() {
+  if (!shopRoot) return;
+  $$('[data-shcat]', shopRoot).forEach(b => setShopText($('em', b), String(shopCount(b.dataset.shcat))));
+}
+function updateFavoriteButton(b, on) {
+  if (!b || b.getAttribute('aria-pressed') === String(on)) return;
+  const title = on ? 'Remove from my favourites' : 'Add to my favourites';
+  b.classList.toggle('on', on); b.textContent = on ? '★' : '☆';
+  b.setAttribute('aria-pressed', String(on)); b.title = title; b.setAttribute('aria-label', title);
+}
+function reflectShopFavorite(id, on) {
+  if (!shopRoot) return;
+  if (shop.cat === 'fav' && !shop.q) renderShowcase();
+  else {
+    $$('[data-shfav]', shopRoot).forEach(b => { if (b.dataset.shfav === id) updateFavoriteButton(b, on); });
+    updateShopCounts();
+  }
+}
+function toggleReadyFavorite(id) {
+  const l = readIds(FAV_KEY), on = !l.includes(id);
+  writeIds(FAV_KEY, on ? [id, ...l] : l.filter(x => x !== id));
+  reflectShopFavorite(id, on);
+  // Both the dialog and dashboard show the same session favourites.
+  if (galDlg.hasAttribute('open')) {
+    if (galTab === '@fav') renderGallery();
+    else $$('#galBody [data-fav]').forEach(b => { if (b.dataset.fav === id) updateFavoriteButton(b, on); });
+  }
+  return on;
+}
+function mountShop(root) {
+  if (shopRoot === root) return;
+  shopRoot = root;
+  const cats = ([k, l]) => `<button type="button" class="shcat" data-shcat="${k}" aria-pressed="false"><span>${esc(l)}</span><em></em></button>`;
   root.innerHTML = `<div class="shhero"><div><h2>Ready designs ${helpBtn('shop')}</h2><p>Pick one, change the words and download it, ready for your laser.</p></div>` +
     `<ol class="shhow"><li><b>1</b> Pick a design</li><li><b>2</b> Change the words and size</li><li><b>3</b> Download for your laser</li></ol>` +
     `<ul class="shfeat"><li>✓ Free to use</li><li>✓ SVG, DXF, PDF and LightBurn</li><li>✓ Your own names and words</li><li>✓ Sizes for your laser bed</li></ul><div class="shbtns"><button type="button" class="shown" id="shOwn">Make your own design</button><button type="button" class="shtour" data-tour>Show me how</button></div></div>` +
-    `<div class="shlayout"><aside class="shside" aria-label="Categories"><b class="shh">Categories</b>${hsWrap('shcats', cats.map(catBtn).join(''))}<b class="shh">Mine</b><div class="shcats">${mine.map(catBtn).join('')}</div>` +
+    `<div class="shlayout"><aside class="shside" aria-label="Categories"><b class="shh">Categories</b>${hsWrap('shcats', SHOP_CATS.map(cats).join(''))}<b class="shh">Mine</b><div class="shcats">${SHOP_MINE.map(cats).join('')}</div>` +
     `<button type="button" class="chip dice" id="scDice" title="Open a ready design picked at random">Surprise me</button></aside>` +
-    `<div class="shmain"><div class="shtools"><input type="search" id="shQ" value="${esc(shop.q)}" placeholder="Search all designs, e.g. cross, tissue, wedding" aria-label="Search all designs">` +
-    `<datalist id="shSug">${SHOP_SUGGEST.map(w => `<option value="${esc(tr(w))}"></option>`).join('')}</datalist>` +
-    `<select id="shSort" aria-label="Order">${Object.entries(SHOP_SORTS).map(([k, l]) => `<option value="${k}"${shop.sort === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></div>` +
-    hsWrap('chips galf shf', Object.entries(GAL_FILTERS).map(([k, l]) => `<button type="button" class="chip${shop.filter === k ? ' on' : ''}" data-shf="${k}" aria-pressed="${shop.filter === k}">${esc(l)}</button>`).join('')) +
-    shopSummary(cats.concat(mine)) +
-    `<p class="shcount" aria-live="polite">${total ? `Showing ${from + 1}–${from + shown.length} of ${total} designs` : (shop.cat === 'fav' && !shop.q ? 'No favourites yet. Tap ☆ on any design to keep it here.' : 'No design matches. Try a shorter word or another category.')}</p>` +
-    `<div class="shgrid">${shown.map(card).join('')}</div>` +
-    (pages > 1 ? `<nav class="shpages" aria-label="Pages">${shop.page > 1 ? `<button type="button" data-shpage="${shop.page - 1}">← Back</button>` : ''}${pl.map(n => n === '…' ? '<span>…</span>' : `<button type="button" data-shpage="${n}"${n === shop.page ? ' class="on" aria-current="page"' : ''}>${n}</button>`).join('')}${shop.page < pages ? `<button type="button" data-shpage="${shop.page + 1}">Next →</button>` : ''}</nav>` : '') +
-    `</div></div>`;
-  const top = () => root.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  $$('#showcase [data-shcat]').forEach(b => b.onclick = () => { shop.cat = b.dataset.shcat; shop.q = ''; shop.page = 1; renderShowcase(); });
-  $$('#showcase [data-shf]').forEach(b => b.onclick = () => { shop.filter = shop.filter === b.dataset.shf ? '' : b.dataset.shf; shop.page = 1; renderShowcase(); });
-  $$('#showcase [data-shpage]').forEach(b => b.onclick = () => { shop.page = +b.dataset.shpage; renderShowcase(); top(); });
-  $$('#showcase [data-scid]').forEach(b => b.onclick = () => scOpen(b.dataset.scid));
-  $$('#showcase [data-shfx]').forEach(b => b.onclick = () => shFxOpen(b.dataset.shfx, false));
-  $$('#showcase [data-shfxadd]').forEach(b => b.onclick = () => shFxOpen(b.dataset.shfxadd, true));
-  $$('#showcase [data-shfav]').forEach(b => b.onclick = () => { const id = b.dataset.shfav, l = readIds(FAV_KEY); writeIds(FAV_KEY, l.includes(id) ? l.filter(x => x !== id) : [id, ...l]); renderShowcase(); });
-  $('#shSort').onchange = e => { shop.sort = e.target.value; shop.page = 1; renderShowcase(); };
-  $('#shQ').setAttribute('list', 'shSug');
-  $$('#showcase [data-sq]').forEach(b => b.onclick = () => { shop.q = b.dataset.sq; shop.page = 1; renderShowcase(); });
-  $$('#showcase [data-fx]').forEach(b => b.onclick = () => { const k = b.dataset.fx; if (k === 'q' || k === 'all') shop.q = ''; if (k === 'cat' || k === 'all') shop.cat = 'featured'; if (k === 'f' || k === 'all') shop.filter = ''; if (k === 'all') shop.sort = ''; shop.page = 1; renderShowcase(); });
-  const q = $('#shQ'); let qt = null;
-  q.oninput = () => { clearTimeout(qt); qt = setTimeout(() => { shop.q = q.value.trim(); shop.page = 1; renderShowcase(); const n = $('#shQ'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 350); };
-  $('#shOwn').onclick = () => $('#panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  $('#scDice').onclick = () => { const ids = [...GAL_ITEMS.keys()]; scOpen(ids[Math.floor(Math.random() * ids.length)]); };
+    `<div class="shmain"><div class="shtools"><input type="search" id="shQ" value="${esc(shop.q)}" list="shSug" autocomplete="off" enterkeyhint="search" aria-controls="shGrid" aria-describedby="shCount" placeholder="Search all designs, e.g. cross, tissue, wedding" aria-label="Search all designs">` +
+    `<datalist id="shSug"></datalist><select id="shSort" aria-label="Order">${Object.entries(SHOP_SORTS).map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('')}</select></div>` +
+    hsWrap('chips galf shf', Object.entries(GAL_FILTERS).map(([k, l]) => `<button type="button" class="chip" data-shf="${k}" aria-pressed="false">${esc(l)}</button>`).join('')) +
+    `<div id="shSummary"></div><p id="shCount" class="shcount" aria-live="polite" tabindex="-1"></p><div id="shGrid" class="shgrid"></div><nav class="shpages" aria-label="Pages" hidden></nav></div></div>`;
+  shopSuggestionOptions();
+  const q = $('#shQ');
+  q.addEventListener('compositionstart', () => { shopComposing = true; cancelShopSearch(); });
+  q.addEventListener('compositionend', () => { shopComposing = false; scheduleShopSearch(); });
+  q.addEventListener('input', e => { if (!e.isComposing) scheduleShopSearch(); });
+  q.addEventListener('search', () => { if (!shopComposing) commitShopQuery(); }); // native clear/search control
+  q.addEventListener('keydown', e => {
+    if (e.isComposing || shopComposing) return;
+    if (e.key === 'Enter') { e.preventDefault(); commitShopQuery(); }
+    else if (e.key === 'Escape' && (q.value || shop.q)) { e.preventDefault(); setShopQuery(''); renderShowcase(); }
+  });
+  $('#shSort').addEventListener('change', e => { commitShopQuery(false); shop.sort = e.target.value; shop.page = 1; renderShowcase(); });
+  root.addEventListener('click', e => {
+    const b = e.target.closest?.('button'); if (!b || !root.contains(b)) return;
+    const d = b.dataset;
+    if (d.shcat !== undefined) { setShopQuery(''); shop.cat = d.shcat; renderShowcase(); }
+    else if (d.shf !== undefined) { commitShopQuery(false); shop.filter = shop.filter === d.shf ? '' : d.shf; shop.page = 1; renderShowcase(); }
+    else if (d.shpage !== undefined) {
+      if (!commitShopQuery(false)) shop.page = +d.shpage;
+      renderShowcase();
+      focusShopResult(); $('#shCount')?.scrollIntoView({ behavior: scrollBehavior(), block: 'start' });
+    } else if (d.scid !== undefined) scOpen(d.scid);
+    else if (d.shfx !== undefined) shFxOpen(d.shfx, false);
+    else if (d.shfxadd !== undefined) shFxOpen(d.shfxadd, true);
+    else if (d.shfav !== undefined) { toggleReadyFavorite(d.shfav); if (!b.isConnected) focusShopResult(); }
+    else if (d.sq !== undefined) { setShopQuery(d.sq); renderShowcase(); if (!b.isConnected) focusShopResult(); }
+    else if (d.fx !== undefined) {
+      const k = d.fx;
+      if (k === 'q' || k === 'all') setShopQuery(''); else commitShopQuery(false);
+      if (k === 'cat' || k === 'all') shop.cat = 'featured';
+      if (k === 'f' || k === 'all') shop.filter = '';
+      if (k === 'all') shop.sort = '';
+      shop.page = 1; renderShowcase(); if (!b.isConnected) focusShopResult();
+    } else if (b.id === 'shOwn') {
+      const target = $('#workspace'); target?.focus({ preventScroll: true });
+      $('#panel')?.scrollIntoView({ behavior: scrollBehavior(), block: 'start' });
+    } else if (b.id === 'scDice') {
+      const ids = [...GAL_ITEMS.keys()]; scOpen(ids[Math.floor(Math.random() * ids.length)]);
+    }
+  });
+  hsInit(root);
+}
+function shopCard(x, favs) {
+  const { it, sec, fx } = x;
+  if (fx) return `<article class="shcard shfx"><button type="button" class="shpicbtn" data-shfx="${esc(fx[0])}" aria-label="${esc(it.title)}"><span class="shpic fxpic">${fxSvg(fx, ' aria-hidden="true"')}<em class="shbadge">Free file</em></span></button>` +
+    `<div class="shbody"><small class="shsec">${esc(sec.label)}</small><b class="shtitle" id="shTitle-${esc(it.id)}">${esc(it.title)}</b><small class="gmeta"><span>Shape to cut or engrave</span><span>${esc(fxPack?.sets[fx[5]]?.lic || '')}</span></small>` +
+    `<div class="shact"><button type="button" class="shopen" data-shfx="${esc(fx[0])}" aria-describedby="shTitle-${esc(it.id)}">Customize</button><button type="button" class="small ghost" data-shfxadd="${esc(fx[0])}" title="Put it on the design or project you have open">Add</button></div></div></article>`;
+  const on = favs.has(it.id), m = GAL_META?.[it.id], isNew = FRESH_SET.has(it.id) || SHOP_NEW.slice(0, 2).includes(sec.id);
+  return `<article class="shcard"><button type="button" class="shpicbtn" data-scid="${esc(it.id)}" aria-label="${esc(it.title)}"><span class="shpic"><img src="${BASE}gallery/${esc(it.pic || it.id)}.png?v=${GAL_V}" alt="" loading="lazy" decoding="async" onerror="this.remove()">` +
+    `<em class="shbadge">${isNew ? 'New' : 'Free'}</em>${m ? `<em class="shlv lv-${m[6]}">${m[6] === 'easy' ? 'Easy' : m[6] === 'medium' ? 'Medium' : 'Takes time'}</em>` : ''}</span></button>` +
+    `<div class="shbody"><small class="shsec">${esc(sec.label)}</small><b class="shtitle" id="shTitle-${esc(it.id)}">${esc(it.title)}</b>${metaHtml(it.id)}` +
+    `<div class="shact"><button type="button" class="shopen" data-scid="${esc(it.id)}" aria-describedby="shTitle-${esc(it.id)}">Customize</button><button type="button" class="favbtn${on ? ' on' : ''}" data-shfav="${esc(it.id)}" aria-describedby="shTitle-${esc(it.id)}" aria-pressed="${on}" title="${on ? 'Remove from my favourites' : 'Add to my favourites'}" aria-label="${on ? 'Remove from my favourites' : 'Add to my favourites'}">${on ? '★' : '☆'}</button></div></div></article>`;
+}
+function drawShopCards(grid, items, favs) {
+  // Keep matching cards and their images in place as the query narrows. A
+  // metadata change only replaces the affected card, not the whole gallery.
+  const old = new Map(Array.from(grid.children, n => [n.dataset.shCard, n]));
+  const desired = new Set(items.map(x => x.it.id));
+  const active = document.activeElement;
+  let focusLost = false;
+  for (const [id, node] of old) if (!desired.has(id)) {
+    if (node.contains(active)) focusLost = true;
+    node.remove(); old.delete(id);
+  }
+  items.forEach((x, i) => {
+    const key = x.it.id, version = x.fx ? 'free' : JSON.stringify(GAL_META?.[key] || null);
+    let node = old.get(key);
+    if (!node || node._shopVersion !== version) {
+      const tpl = document.createElement('template'); tpl.innerHTML = shopCard(x, favs);
+      const next = tpl.content.firstElementChild;
+      next.dataset.shCard = key; next._shopVersion = version;
+      if (node) {
+        const matching = node.contains(active) && ['.shpicbtn', '.shopen', '.favbtn'].find(sel => active.matches(sel));
+        node.replaceWith(next);
+        if (matching) next.querySelector(matching)?.focus({ preventScroll: true });
+      }
+      node = next;
+    } else if (!x.fx) updateFavoriteButton($('[data-shfav]', node), favs.has(key));
+    if (grid.children[i] !== node) {
+      const focused = node.contains(document.activeElement) ? document.activeElement : null;
+      grid.insertBefore(node, grid.children[i] || null);
+      focused?.focus({ preventScroll: true });
+    }
+  });
+  if (focusLost) focusShopResult();
+}
+function renderShowcase() {
+  const root = $('#showcase'); if (!root) return;
+  loadGalMeta(); mountShop(root);
+  const favs = new Set(readIds(FAV_KEY)), list = shopItems(), total = list.length, pages = Math.max(1, Math.ceil(total / SHOP_PER));
+  shop.page = Math.min(Math.max(1, shop.page), pages);
+  const from = (shop.page - 1) * SHOP_PER, shown = list.slice(from, from + SHOP_PER);
+  $$('[data-shcat]', root).forEach(b => {
+    const on = !shop.q && shop.cat === b.dataset.shcat;
+    b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on));
+  });
+  updateShopCounts();
+  $$('[data-shf]', root).forEach(b => {
+    const on = shop.filter === b.dataset.shf;
+    b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on));
+  });
+  if ($('#shSort').value !== shop.sort) $('#shSort').value = shop.sort;
+  replaceShopHTML($('#shSummary'), shopSummary(SHOP_CATS.concat(SHOP_MINE)));
+  setShopText($('#shCount'), total ? `Showing ${from + 1}–${from + shown.length} of ${total} designs` : (shop.cat === 'fav' && !shop.q ? 'No favourites yet. Tap ☆ on any design to keep it here.' : 'No design matches. Try a shorter word or another category.'));
+  drawShopCards($('#shGrid'), shown, favs);
+  const pl = pageList(pages, shop.page), nav = $('.shpages', root);
+  nav.hidden = pages <= 1;
+  replaceShopHTML(nav, pages > 1 ? (shop.page > 1 ? `<button type="button" data-shpage="${shop.page - 1}">← Back</button>` : '') + pl.map(n => n === '…' ? '<span>…</span>' : `<button type="button" data-shpage="${n}"${n === shop.page ? ' class="on" aria-current="page"' : ''}>${n}</button>`).join('') + (shop.page < pages ? `<button type="button" data-shpage="${shop.page + 1}">Next →</button>` : '') : '');
   hsInit(root); globalThis.__jumpShow?.();
 }
+document.addEventListener('langchange', () => {
+  shopSuggestionOptions();
+  if (shopRoot) renderShowcase();
+});
 // a free shape from the start screen: on its own as the whole design, or added to what is open
+function scrollBehavior() {
+  return window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches ? 'auto' : 'smooth';
+}
 function scrollToWorkspace() {
   const target = (window.innerWidth < 700 ? $('#workspacePreview') : $('#workspace')) || $('#pvwrap');
-  target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  target?.focus({ preventScroll: true });
+  target?.scrollIntoView({ behavior: scrollBehavior(), block: 'start' });
 }
 function shFxOpen(id, add) {
   if (add) fxAdd(id); else fxUse(id);
   navPush('design'); scrollToWorkspace(); fpvSoon();
 }
-function scOpen(id) {
+function scOpen(id, { fromDialog = false } = {}) {
   const it = GAL_ITEMS.get(id)?.it; if (!it) return;
-  hist.originNext = true; state.galTitle = it.title; writeIds(RECENT_KEY, [it.id, ...readIds(RECENT_KEY).filter(x => x !== it.id)].slice(0, 24));
+  if (fromDialog) closeGalleryForDesign();
+  hist.originNext = true; state.galTitle = it.title;
+  writeIds(RECENT_KEY, [it.id, ...readIds(RECENT_KEY).filter(x => x !== it.id)].slice(0, 24));
+  if (shop.cat === 'recent' && !shop.q) renderShowcase(); else updateShopCounts();
   applyPreset(it.set); navPush('design');
   scrollToWorkspace();
   toast(`${tr(it.title)} · ${tr('Preparing design…')}`); fpvSoon();
@@ -3040,18 +3201,47 @@ setTimeout(renderShowcase, 0);
 function openGallery(tab, group) {
   galGroup = group && GAL_GROUPS[group] ? GAL_GROUPS[group].filter(id => GALLERY.some(g => g.id === id)) : null;
   if (galGroup && !galGroup.length) galGroup = null;
-  if (tab) galTab = tab; else if (galGroup) galTab = galGroup[0];
+  if (tab) galTab = tab;
+  else if (galGroup) galTab = galGroup[0];
+  else if (galTab.startsWith('@') || !GALLERY.some(sec => sec.id === galTab)) galTab = GALLERY[0].id;
   renderGallery();
   if (galDlg.showModal) { if (!galDlg.hasAttribute('open')) galDlg.showModal(); } else galDlg.setAttribute('open', '');
 }
 function closeGallery() { if (galDlg.close) galDlg.close(); else galDlg.removeAttribute('open'); }
+function closeGalleryForDesign() {
+  // Selecting a design replaces the gallery-dialog history step with the
+  // editor step. The dialog observer must not pop the freshly opened design.
+  if (galDlg.hasAttribute('open')) closeGallery();
+  try {
+    const h = window.history;
+    if (h?.state?.lsm === 'dlg') h.replaceState({ ...h.state, lsm: 'design' }, '');
+  } catch { /* the editor still opens */ }
+}
 const tileHtml = (it, favs) => { const on = favs.includes(it.id); return `<div class="gwrap"><button type="button" class="tile gtile" data-id="${esc(it.id)}"><img src="${BASE}gallery/${esc(it.pic || it.id)}.png?v=${GAL_V}" alt="" loading="lazy" decoding="async" onerror="this.remove()"><span>${esc(it.title)}</span>${metaHtml(it.id)}</button><button type="button" class="favbtn${on ? ' on' : ''}" data-fav="${esc(it.id)}" aria-pressed="${on}" title="${on ? 'Remove from my favourites' : 'Add to my favourites'}" aria-label="${on ? 'Remove from my favourites' : 'Add to my favourites'}">${on ? '★' : '☆'}</button></div>`; };
+function restoreGalleryFocus(old) {
+  if (!old || old.isConnected) return;
+  let next = old.id ? document.getElementById(old.id) : null;
+  if (!next) for (const key of ['g', 'gf', 'id', 'fav', 'proj']) {
+    if (old.dataset[key] === undefined) continue;
+    next = [...galDlg.querySelectorAll('[data-' + key + ']')].find(b => b.dataset[key] === old.dataset[key]);
+    if (!next && key === 'g') next = $('#galTabs .gtab.active');
+    break;
+  }
+  if (!next) return;
+  // Keep an in-progress modal search if late thumbnail metadata redraws it.
+  if (old.matches('input[type=search]') && next.matches('input[type=search]')) {
+    next.value = old.value;
+    next.focus({ preventScroll: true });
+    try { next.setSelectionRange(old.selectionStart, old.selectionEnd); } catch {}
+  } else next.focus({ preventScroll: true });
+}
 function renderGallery() {
+  const oldFocus = galDlg.contains(document.activeElement) ? document.activeElement : null;
   const favs = readIds(FAV_KEY), mineTab = galTab.startsWith('@') ? galTab.slice(1) : null;
   const shown = galGroup ? galGroup.map(id => GALLERY.find(g => g.id === id)).filter(Boolean) : GALLERY;
   const sec = mineTab ? null : (shown.find(g => g.id === galTab) || shown[0]);
-  const mineBtns = ['fav', 'recent'].concat(galSearch ? ['search'] : []).map(k => `<button type="button" class="gtab mine ${mineTab === k ? 'active' : ''}" data-g="@${k}"><span aria-hidden="true">${k === 'fav' ? '★' : k === 'recent' ? '🕘' : '🔍'}</span> ${esc(MINE[k])}</button>`).join('');
-  $('#galTabs').innerHTML = mineBtns + '<span class="gsep" aria-hidden="true"></span>' + shown.map(g => `<button type="button" class="gtab ${sec && g.id === sec.id ? 'active' : ''}" data-g="${g.id}">${esc(g.label)}</button>`).join('') +
+  const mineBtns = ['fav', 'recent'].concat(galSearch ? ['search'] : []).map(k => `<button type="button" class="gtab mine ${mineTab === k ? 'active' : ''}" data-g="@${k}" aria-pressed="${mineTab === k}"><span aria-hidden="true">${k === 'fav' ? '★' : k === 'recent' ? '🕘' : '🔍'}</span> ${esc(MINE[k])}</button>`).join('');
+  $('#galTabs').innerHTML = mineBtns + '<span class="gsep" aria-hidden="true"></span>' + shown.map(g => `<button type="button" class="gtab ${sec && g.id === sec.id ? 'active' : ''}" data-g="${g.id}" aria-pressed="${!!sec && g.id === sec.id}">${esc(g.label)}</button>`).join('') +
     (galGroup ? '<button type="button" class="gtab all" data-g="*">All sections</button>' : '');
   $$('#galTabs .gtab').forEach(b => b.onclick = () => { if (b.dataset.g === '*') { galGroup = null; if (galTab.startsWith('@')) galTab = GALLERY[0].id; } else galTab = b.dataset.g; renderGallery(); });
   let items, head = '', more = '';
@@ -3061,7 +3251,7 @@ function renderGallery() {
     if (mineTab === 'search') {
       const pr = searchHits(galSearch).projects;
       head = `<div class="row gsearch"><input type="search" id="galQ" value="${esc(galSearch)}" aria-label="Search all designs" placeholder="Search all designs, e.g. cross, tissue, wedding"><button type="button" class="small" id="galQGo">Search</button></div>` +
-        `<p class="hint">${items.length ? `Found ${items.length} ready designs.` : 'No ready design has those words. Try a shorter word, like box, cross or heart.'}</p>` +
+        `<p class="hint" role="status">${items.length ? `Found ${items.length} ready designs.` : 'No ready design has those words. Try a shorter word, like box, cross or heart.'}</p>` +
         (pr.length ? `<h3 class="freehead">Projects to make your own</h3><div class="chips">${pr.map(p => `<button type="button" class="chip" data-proj="${esc(p.value)}">${esc(p.en)}</button>`).join('')}</div><h3 class="freehead">Ready designs</h3>` : '');
     } else if (mineTab === 'fav') head = `<p class="hint">${items.length ? 'Your favourite designs. Tap ☆ on any design to add it here.' : 'No favourites yet. Tap ☆ on any design to keep it here.'}</p>`;
     else head = `<p class="hint">${items.length ? 'The designs you opened last, newest first.' : 'Nothing opened yet. The designs you open will show here.'}</p>` + (items.length ? '<p><button type="button" class="small ghost" id="galClearRecent">Clear the list</button></p>' : '');
@@ -3081,28 +3271,27 @@ function renderGallery() {
   $$('#galBody [data-gf]').forEach(b => b.onclick = () => { galFilter = galFilter === b.dataset.gf ? '' : b.dataset.gf; renderGallery(); });
   { const so = $('#galSort'); if (so) so.onchange = () => { galSort = so.value; renderGallery(); }; }
   { const c = $('#galFClear'); if (c) c.onclick = () => { galFilter = ''; renderGallery(); }; }
-  { const f = $('#galFind'); if (f) f.onkeydown = e => { if (e.key === 'Enter' && f.value.trim()) { galSearch = f.value.trim(); galGroup = null; galTab = '@search'; renderGallery(); $('#galQ')?.focus(); } }; }
-  $$('#galBody .gtile').forEach(b => b.onclick = () => {
-    const it = GAL_ITEMS.get(b.dataset.id)?.it; if (!it) return;
-    hist.originNext = true; state.galTitle = it.title; writeIds(RECENT_KEY, [it.id, ...readIds(RECENT_KEY).filter(x => x !== it.id)].slice(0, 24));
-    closeGallery(); applyPreset(it.set);
-    toast(`${tr(it.title)} · ${tr('Preparing design…')}`);
-  });
+  { const f = $('#galFind'); if (f) f.onkeydown = e => { if (!e.isComposing && e.key === 'Enter' && f.value.trim()) { e.preventDefault(); galSearch = f.value.trim(); galGroup = null; galTab = '@search'; renderGallery(); $('#galQ')?.focus(); } }; }
+  $$('#galBody .gtile').forEach(b => b.onclick = () => scOpen(b.dataset.id, { fromDialog: true }));
   $$('#galBody [data-fav]').forEach(b => b.onclick = () => {
-    const id = b.dataset.fav, l = readIds(FAV_KEY), on = !l.includes(id);
-    writeIds(FAV_KEY, on ? [id, ...l] : l.filter(x => x !== id));
-    if (mineTab === 'fav') renderGallery(); else { b.classList.toggle('on', on); b.textContent = on ? '★' : '☆'; b.setAttribute('aria-pressed', on); const t = on ? 'Remove from my favourites' : 'Add to my favourites'; b.title = t; b.setAttribute('aria-label', t); }
+    const on = toggleReadyFavorite(b.dataset.fav);
+    if (!b.isConnected) ($('#galBody .gtile') || $('#galTabs .gtab.active'))?.focus({ preventScroll: true });
     toast(on ? 'Added to My favourites.' : 'Removed from My favourites.');
   });
-  $$('#galBody [data-proj]').forEach(b => b.onclick = () => { closeGallery(); $('#project').value = b.dataset.proj; if (state.src !== 'project') setSrc('project'); else { refreshVisibility(); changed(); } toast('The project is open on the left.'); });
-  const q = $('#galQ'); if (q) { const go = () => { galSearch = q.value.trim(); renderGallery(); $('#galQ')?.focus(); }; $('#galQGo').onclick = go; q.onkeydown = e => { if (e.key === 'Enter') go(); }; }
-  const cr = $('#galClearRecent'); if (cr) cr.onclick = () => { writeIds(RECENT_KEY, []); renderGallery(); };
+  $$('#galBody [data-proj]').forEach(b => b.onclick = () => {
+    closeGalleryForDesign(); $('#project').value = b.dataset.proj;
+    if (state.src !== 'project') setSrc('project'); else { refreshVisibility(); changed(); }
+    navPush('design'); scrollToWorkspace(); toast('The project is open on the left.');
+  });
+  const q = $('#galQ'); if (q) { const go = () => { galSearch = q.value.trim(); renderGallery(); $('#galQ')?.focus(); }; $('#galQGo').onclick = go; q.onkeydown = e => { if (!e.isComposing && e.key === 'Enter') { e.preventDefault(); go(); } }; }
+  const cr = $('#galClearRecent'); if (cr) cr.onclick = () => { writeIds(RECENT_KEY, []); if (shop.cat === 'recent' && !shop.q) renderShowcase(); else updateShopCounts(); renderGallery(); };
+  restoreGalleryFocus(oldFocus);
 }
 function searchDesigns(q) {
   galSearch = String(q || '').trim(); if (!galSearch) { (innerWidth <= 900 ? $('#mSearch') : $('#qSearch'))?.focus(); return; }
   // one list of results: the ready designs at the top of the page show what you searched for
-  if ($('#shQ')) { shop.q = galSearch; shop.page = 1; renderShowcase(); $('#showcase')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
-  galGroup = null; galTab = '@search'; openGallery();
+  if ($('#shQ')) { setShopQuery(galSearch); renderShowcase(); $('#showcase')?.scrollIntoView({ behavior: scrollBehavior(), block: 'start' }); $('#shQ')?.focus({ preventScroll: true }); return; }
+  galGroup = null; openGallery('@search');
 }
 $('#galClose').onclick = closeGallery;
 galDlg.addEventListener('click', e => { if (e.target === galDlg) closeGallery(); });
@@ -3532,7 +3721,10 @@ $('#svgFiles').onchange = () => { addSvgFiles([...$('#svgFiles').files]); $('#sv
 const freeDlg = $('#freeDlg');
 const freeOpen = path => window.open('https://infysvg.com' + path, '_blank', 'noopener');
 function closeFree() { if (freeDlg.close) freeDlg.close(); else freeDlg.removeAttribute('open'); }
-$$('#quick [data-free]').forEach(b => b.onclick = () => { loadFree(); if (freeDlg.showModal) { if (!freeDlg.hasAttribute('open')) freeDlg.showModal(); } else freeDlg.setAttribute('open', ''); });
+$$('#quick [data-free]').forEach(b => b.onclick = () => {
+  if (freeDlg.showModal) { if (!freeDlg.hasAttribute('open')) freeDlg.showModal(); } else freeDlg.setAttribute('open', '');
+  if (fxPack) renderFree(); else loadFree();
+});
 $('#freeClose').onclick = closeFree;
 freeDlg.addEventListener('click', e => { if (e.target === freeDlg) closeFree(); });
 const FREE_FIND = { openclipart: ['https://openclipart.org/search/?query=', 'https://openclipart.org/'], svgrepo: ['https://www.svgrepo.com/vectors/', 'https://www.svgrepo.com/', '/'], thingiverse: ['https://www.thingiverse.com/search?type=things&q=', 'https://www.thingiverse.com/'], printables: ['https://www.printables.com/search/models?q=', 'https://www.printables.com/'], instructables: ['https://www.instructables.com/search/?q=', 'https://www.instructables.com/'] };
@@ -3549,11 +3741,14 @@ $('#freeMerge').onclick = () => { closeFree(); setSrc('project'); $('#mergeBox')
 // ---------- free files inside this app (game-icons.net CC BY 3.0, Font Awesome CC BY 4.0, Fluent Emoji MIT, Phosphor Icons MIT, Health Icons CC0; credit in free/CREDITS.txt) ----------
 const FX_PAGE = 60;
 let fxPack = null, fxLoading = null, fxShown = FX_PAGE;
+const fxSearchIndex = new Map();
 function loadFree() {
   fxLoading ??= fetch('free/pack.json').then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).then(p => {
-    fxPack = p; const sel = $('#fxCat');
+    fxPack = p; fxSearchIndex.clear();
+    const sel = $('#fxCat');
     sel.innerHTML = '<option value="">All groups</option>' + p.cats.map(c => `<option value="${esc(c.id)}">${esc(c.en)}</option>`).join('');
-    renderFree();
+    // Browsing the main gallery may need this data, but not 60 hidden SVG cards.
+    if (freeDlg.hasAttribute('open')) renderFree();
   }).catch(e => { fxLoading = null; $('#fxCount').textContent = 'Could not load the free files. Check the internet and open this window again.'; });
   return fxLoading;
 }
@@ -3561,7 +3756,13 @@ const fxNorm = s => String(s || '').toLowerCase().normalize('NFKD').replace(/[ً
 function fxFilter(q, cat) {
   if (!fxPack) return [];
   const words = fxNorm(q.trim()).split(/\s+/).filter(Boolean);
-  return fxPack.items.filter(it => (!cat || it[1] === cat) && (!words.length || words.every(w => fxNorm(it[2] + ' ' + it[3] + ' ' + it[4] + ' ' + it[0] + ' ' + tr(it[2])).includes(w))));
+  const inCategory = it => !cat || it[1] === cat;
+  if (!words.length) return fxPack.items.filter(inCategory);
+  const lang = currentLang();
+  if (!fxSearchIndex.has(lang)) {
+    fxSearchIndex.set(lang, fxPack.items.map(it => [it, fxNorm(it[2] + ' ' + it[3] + ' ' + it[4] + ' ' + it[0] + ' ' + tr(it[2]))]));
+  }
+  return fxSearchIndex.get(lang).filter(([it, hay]) => inCategory(it) && words.every(w => hay.includes(w))).map(([it]) => it);
 }
 const fxFind = () => fxFilter($('#fxQ').value, $('#fxCat').value);
 const fxSvg = (it, extra = '') => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${it[6]} ${it[7]}"${extra}>${it[8]}</svg>`;
@@ -4294,7 +4495,7 @@ const SHOP_SUGGEST = ['name', 'box', 'Christmas', 'Arabic', 'cross', 'clock', 'w
 function shopSummary(allCats) {
   const parts = [];
   const name = k => (allCats.find(c => c[0] === k) || [k, k])[1];
-  if (shop.q) parts.push(`<span class="fsum"><small>Search</small> <b>${esc(shop.q)}</b><button type="button" data-fx="q" aria-label="Remove the search">×</button></span>`);
+  if (shop.q) parts.push(`<span class="fsum"><small>Search</small> <b translate="no">${esc(shop.q)}</b><button type="button" data-fx="q" aria-label="Remove the search">×</button></span>`);
   else if (shop.cat !== 'featured') parts.push(`<span class="fsum"><small>Category</small> <b>${esc(name(shop.cat))}</b><button type="button" data-fx="cat" aria-label="Remove the category">×</button></span>`);
   if (shop.filter) parts.push(`<span class="fsum"><small>Filter</small> <b>${esc(GAL_FILTERS[shop.filter] || shop.filter)}</b><button type="button" data-fx="f" aria-label="Remove the filter">×</button></span>`);
   if (shop.sort) parts.push(`<span class="fsum"><small>Order</small> <b>${esc(SHOP_SORTS[shop.sort] || shop.sort)}</b></span>`);

@@ -1260,3 +1260,8 @@ html[data-dashboard-mode=workshop] .startbar { margin-block-start: 20px; }
   .dash-mode button { flex: 1 1 0; min-width: 0; }
   .dashlink { flex: 1 1 0; }
 }
+
+/* Gallery results and controls remain mounted between searches. */
+.shpages[hidden] { display: none; }
+#shCount { scroll-margin-block-start: calc(var(--dashboard-bar) + 12px); }
+#shCount:focus-visible { outline-offset: 3px; }

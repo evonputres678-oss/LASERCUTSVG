@@ -1,0 +1,30 @@
+import assert from 'node:assert/strict';
+import { JSDOM } from 'jsdom';
+import { startI18n, setLang, currentLang, tr } from '../public/core/i18n.js';
+const {window:w}=new JSDOM('<!doctype html><html lang="en"><body><p>Base word</p><button>Studio title</button><button data-lang="en">EN</button></body></html>',{url:'https://example.test/'});
+globalThis.document=w.document; globalThis.sessionStorage=w.sessionStorage; globalThis.CustomEvent=w.CustomEvent;
+sessionStorage.setItem('laser-lang','en');
+let releaseArabic, arFetches=0, frFetches=0, kuOverlays=0;
+const arWait=new Promise(resolve=>releaseArabic=resolve);
+globalThis.fetch=async path=>{
+  const m=/i18n\/(\w+?)(_studio)?\.json$/.exec(String(path)); assert.ok(m,path);
+  const [_,lang,overlay]=m;
+  if(lang==='ar') {arFetches++;await arWait;}
+  if(lang==='fr') frFetches++;
+  if(lang==='ku'&&overlay&&++kuOverlays===1) return new Response('missing',{status:404});
+  const strings=overlay?{'Studio title':lang+' studio'}:{'Base word':lang+' base'};
+  return new Response(JSON.stringify(strings),{headers:{'content-type':'application/json'}});
+};
+startI18n(w.document);
+const old=setLang('ar');
+await setLang('fr');
+assert.equal(currentLang(),'fr'); assert.equal(tr('Studio title'),'fr studio'); assert.equal(tr('Base word'),'fr base');
+releaseArabic(); await old;
+assert.equal(currentLang(),'fr','slow fetch cannot overwrite newer selection'); assert.equal(w.document.documentElement.dir,'ltr');
+await setLang('ar'); assert.equal(currentLang(),'ar'); assert.equal(w.document.documentElement.dir,'rtl'); assert.equal(tr('Studio title'),'ar studio'); assert.equal(arFetches,2);
+await setLang('fr'); assert.equal(frFetches,2,'dictionary cached across switches');
+await setLang('ku'); assert.equal(tr('Base word'),'ku base'); assert.equal(tr('Studio title'),'Studio title','base survives optional missing overlay');
+await setLang('en'); await setLang('ku'); assert.equal(tr('Studio title'),'ku studio','missing overlay retried');
+await setLang('en'); assert.equal(currentLang(),'en'); assert.equal(w.document.documentElement.dir,'ltr');
+assert.equal(w.document.querySelector('p').textContent,'Base word');
+w.close(); console.log('PASS translation overlay, language selection race, caching, RTL and resilient fallback');

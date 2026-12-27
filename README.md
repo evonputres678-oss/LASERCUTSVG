@@ -6,6 +6,8 @@ Original Laser SVG Maker by Dr. Saleem Andraws. This development copy is configu
 
 See [V2 release and deployment](DEPLOYMENT.md) for the new features, testing and free-hosting setup.
 
+**Studio collection 2.1:** 995 editable designs, including 100 new original projects for makers, business, home, faith, cultural gifts, schools, celebrations, geometric decor and wall/desk displays. Includes entirely new modular pegboards and interchangeable label holders. [Export compatibility](docs/EXPORT-COMPATIBILITY.md).
+
 Turn a picture, a typed name (Sureth/Syriac, Arabic, Kurdish, English) or a short idea into an SVG that a laser cutter can use straight away.
 
 ## What it makes

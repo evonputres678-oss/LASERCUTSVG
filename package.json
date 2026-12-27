@@ -1,6 +1,6 @@
 {
   "name": "lasercutsvg",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "private": true,
   "type": "module",
   "description": "Turn a picture, a name or an idea into an SVG ready for laser cutting and engraving.",

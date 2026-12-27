@@ -266,7 +266,7 @@
               <option value="xmas4">Lantern with a door and gingerbread houses (3D, slot-together)</option>
               <option value="xmas5">3D ball ornaments and a sleigh with reindeer (slot-together)</option>
               <option value="picart">Picture crosses, Lord's Prayer crosses, engraving medallions and wall clocks</option>
-              <option value="workshop">Workshop ideas (heart guest book box, earring stand, egg hunt tokens, guitar picks, wine holder, trophy, heart wreath, bow tie, pantry labels)</option>
+              <option value="workshop">Workshop ideas (heart guest book box, earring stand, egg hunt tokens, guitar picks, wine holder, trophy, heart wreath, bow tie, pantry labels, modular pegboard, interchangeable label holders)</option>
               <option value="homeg">Home, kitchen and garden (cutting board, house number, plant markers, seating chart, welcome sign, egg holder, chess, bottle holder, door hanger)</option>
               <option value="luna">Roses, filigree and keepsakes (rose on a stem, dove cross, ornate clock, tree-top star, name garland, wedding day plaque)</option>
               <option value="xmas6">More Christmas and New Year (Alqosh ornament in Sureth, signpost, truck with a tree, cat on the moon, stained glass, coasters, New Year sign, baby's first Christmas)</option>
@@ -1306,19 +1306,20 @@ Sister</textarea>
 
         <div data-proj="workshop">
           <label>Make <select id="wkKind"></select></label>
-          <label data-wk="tokens trophy pantry">Style <select id="wkShape"></select></label>
-          <label data-wk="guestbook earrings tokens wine trophy wreath bowtie"><span data-wk="guestbook">Names on the front (empty: none)</span><span data-wk="earrings">Name at the top (empty: none)</span><span data-wk="tokens">Words on each token (empty: none)</span><span data-wk="wine">Name on the holder (empty: none)</span><span data-wk="trophy">Title</span><span data-wk="wreath">Name on the banner (empty: none)</span><span data-wk="bowtie">Initials</span>
+          <label data-wk="tokens trophy pantry pegdisplay labelrail">Style <select id="wkShape"></select></label>
+          <label data-wk="guestbook earrings tokens wine trophy wreath bowtie pegdisplay labelrail"><span data-wk="guestbook">Names on the front (empty: none)</span><span data-wk="earrings">Name at the top (empty: none)</span><span data-wk="tokens">Words on each token (empty: none)</span><span data-wk="wine">Name on the holder (empty: none)</span><span data-wk="trophy">Title</span><span data-wk="wreath">Name on the banner (empty: none)</span><span data-wk="bowtie">Initials</span><span data-wk="pegdisplay">Panel heading (empty: none)</span><span data-wk="labelrail">Holder title (empty: none)</span>
             <input type="text" id="wkLine1" dir="auto"></label>
-          <label data-wk="guestbook wine trophy"><span data-wk="guestbook">Small line under it (empty: none)</span><span data-wk="wine">Second line (empty: none)</span><span data-wk="trophy">Name</span>
+          <label data-wk="guestbook wine trophy pegdisplay labelrail"><span data-wk="guestbook">Small line under it (empty: none)</span><span data-wk="wine">Second line (empty: none)</span><span data-wk="trophy">Name</span><span data-wk="pegdisplay">Panel subtitle (empty: none)</span><span data-wk="labelrail">Small line on each insert (empty: none)</span>
             <input type="text" id="wkLine2" dir="auto"></label>
-          <label data-wk="picks pantry trophy"><span data-wk="picks">One word or name for each pick, with commas between them</span><span data-wk="pantry">One word for each label, with commas between them</span><span data-wk="trophy">Year or small line (empty: none)</span>
+          <label data-wk="picks pantry trophy labelrail"><span data-wk="picks">One word or name for each pick, with commas between them</span><span data-wk="pantry">One word for each label, with commas between them</span><span data-wk="trophy">Year or small line (empty: none)</span><span data-wk="labelrail">One name per insert, separated by commas or new lines</span>
             <textarea id="wkList" rows="3" dir="auto"></textarea></label>
-          <label data-wk="guestbook tokens wreath"><span id="wkCountLab">How many</span> <input type="number" id="wkCount" min="0" max="80" value="30"></label>
+          <label data-wk="guestbook tokens wreath pegdisplay labelrail"><span id="wkCountLab">How many</span> <input type="number" id="wkCount" min="0" max="80" value="30"></label>
           <label><span id="wkSizeLab">Size (mm)</span> <input type="number" id="wkSize" min="24" max="390" value="260"></label>
           <div class="grid2">
             <label>Font <select id="wkFont" class="font-list"></select></label>
-            <label data-wk="guestbook wine trophy">Second font <select id="wkFont2" class="font-list"></select></label>
+            <label data-wk="guestbook wine trophy pegdisplay labelrail">Second font <select id="wkFont2" class="font-list"></select></label>
           </div>
+          <p class="hint" data-wk="pegdisplay labelrail">Measure your sheet thickness and kerf under Material and fit. These designs calculate the slots automatically from those measurements.</p>
           <p class="hint">Our own designs, made in the app, from idea lists on laser blogs (no file or picture copied). Leave a line empty and it is left out.</p>
         </div>
 

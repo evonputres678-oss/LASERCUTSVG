@@ -7,7 +7,31 @@ const ATTRS = ['placeholder', 'title', 'aria-label', 'alt', 'label'];
 const SKIP = 'script,style,svg,textarea,[translate=no],.notranslate';
 const NUM = /\d+(?:[.,]\d+)?/g;
 const norm = s => s.replace(/\s+/g, ' ').trim();
-let lang = 'en', dict = null, busy = false, doc = null;
+let lang = 'en', dict = null, busy = false, doc = null, langRequest = 0;
+// The established language dictionaries stay small-change independent. Recent
+// design titles and interface additions are bundled in a compact overlay.
+const dictionaries = new Map();
+async function loadDict(l) {
+  if (!dictionaries.has(l)) {
+    const get = async path => {
+      const r = await fetch(path);
+      if (!r.ok) throw new Error('Translation request failed');
+      const d = await r.json();
+      if (!d || typeof d !== 'object' || Array.isArray(d)) throw new Error('Invalid translation dictionary');
+      return d;
+    };
+    const request = Promise.all([
+      get('i18n/' + l + '.json'),
+      get('i18n/' + l + '_studio.json').catch(() => null)
+    ]).then(([base, overlay]) => {
+      // If the optional overlay couldn't load, allow a retry upon reselection.
+      if (!overlay) dictionaries.delete(l);
+      return Object.assign(Object.create(null), base, overlay);
+    }).catch(error => { dictionaries.delete(l); throw error; });
+    dictionaries.set(l, request);
+  }
+  return dictionaries.get(l);
+}
 const src = new WeakMap();      // node -> English text it showed
 const shown = new WeakMap();    // node -> text we put in it
 const units = new WeakSet();    // elements translated as one piece of html
@@ -83,11 +107,16 @@ export function english(el) {
 }
 
 export async function setLang(l) {
-  if (!LANGS[l]) l = 'en';
+  if (!Object.hasOwn(LANGS, l)) l = 'en';
+  const requested = ++langRequest;
+  let next = null;
   if (l !== 'en') {
-    try { const r = await fetch('i18n/' + l + '.json'); dict = await r.json(); }
-    catch { dict = null; l = 'en'; }
-  } else dict = null;
+    try { next = await loadDict(l); }
+    catch { l = 'en'; }
+  }
+  // A slower previous dictionary fetch must not override a newer selection.
+  if (requested !== langRequest) return;
+  dict = next;
   lang = l;
   try { sessionStorage.setItem(KEY, l); } catch {}
   const h = doc.documentElement; h.lang = l; h.dir = LANGS[l].dir;
