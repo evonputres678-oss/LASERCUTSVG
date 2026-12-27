@@ -14,6 +14,7 @@ import subprocess
 import time
 import urllib.request
 import xml.etree.ElementTree as ET
+import zipfile
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from playwright.sync_api import sync_playwright
@@ -203,6 +204,21 @@ try:
             root = ET.fromstring(svg)
             assert root.tag.endswith('svg') and root.get('width') and root.get('height')
             results['export'] = {'name': download.suggested_filename, 'width': root.get('width'), 'height': root.get('height'), 'sha256': hashlib.sha256(svg).hexdigest(), 'bytes': len(svg)}
+            if desktop.locator('#downloadBundle').count():
+                assert desktop.locator('#downloadBundle').is_visible()
+                with desktop.expect_download(timeout=60000) as zipped:
+                    desktop.locator('#downloadBundle').click()
+                zpath=Path(tmp)/'project.zip'; zipped.value.save_as(zpath)
+                with zipfile.ZipFile(zpath) as z:
+                    assert z.testzip() is None
+                    names=z.namelist()
+                    assert 'manifest.json' in names and 'cut-notes.txt' in names
+                    svgs=[n for n in names if n.endswith('.svg')]
+                    assert len(svgs)==1 and z.read(svgs[0])==svg, 'ZIP sheet must match ordinary SVG'
+                    manifest=json.loads(z.read('manifest.json'))
+                    assert manifest['units']=='mm' and not manifest['containsMachineSettings']
+                    assert not any(n.lower().endswith(('.gcode','.nc','.lbrn2')) for n in names)
+                    results['zip_export']={'valid':True,'svg_matches':True,'files':len(names)}
         if not args.baseline:
             assert desktop.evaluate("history.state?.lsm==='design'")
             desktop.evaluate("history.back()")
@@ -226,6 +242,11 @@ try:
         mobile.goto(origin, wait_until='domcontentloaded')
         ready_gallery(mobile)
         mobile.locator('[data-dash-link=designs]').click()
+        # Wait for native fragment navigation to finish before beginning a new,
+        # separate editing gesture, just as a person taps the visible search box.
+        mobile.wait_for_function("location.hash==='#showcase' && Math.abs(document.querySelector('#showcase').getBoundingClientRect().top-document.querySelector('.dashboard-nav').getBoundingClientRect().bottom)<100", timeout=5000)
+        mobile.locator('#shQ').focus()
+        assert mobile.evaluate("document.activeElement===document.querySelector('#shQ')")
         # Test composition: the gallery should not tear down the input mid-IME.
         mobile.evaluate("""() => {
           const q=document.querySelector('#shQ'); q.focus(); window._imeOriginal=q;

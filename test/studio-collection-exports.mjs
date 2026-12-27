@@ -5,13 +5,16 @@
 import assert from 'node:assert/strict';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
-import { GALLERY, NEW_COLLECTION_IDS, STUDIO_IDS, FRESH_IDS } from '../public/core/gallery.js';
+import { GALLERY, NEW_COLLECTION_IDS, NEXT_COLLECTION_IDS, STUDIO_IDS, FRESH_IDS } from '../public/core/gallery.js';
 import { WAVE_A } from '../public/core/gallery-wave-a.js';
 import { WAVE_B } from '../public/core/gallery-wave-b.js';
 import { PATTERN_WAVE } from '../public/core/gallery-wave-patterns.js';
 import { GEOMETRY_ITEMS } from '../public/core/gallery-geometry.js';
-const overridesById = new Map([...WAVE_A,...WAVE_B,...PATTERN_WAVE].map(row => [row[2],row[4]]));
-for(const item of GEOMETRY_ITEMS) overridesById.set(item.id,item.set);
+import { WAVE_A_NEXT } from '../public/core/gallery-wave-a-next.js';
+import { PATTERN_WAVE_NEXT } from '../public/core/gallery-wave-patterns-next.js';
+import { CABLE_ITEMS } from '../public/core/gallery-cable.js';
+const overridesById = new Map([...WAVE_A,...WAVE_B,...PATTERN_WAVE,...WAVE_A_NEXT,...PATTERN_WAVE_NEXT].map(row => [row[2],row[4]]));
+for(const item of [...GEOMETRY_ITEMS,...CABLE_ITEMS]) overridesById.set(item.id,item.set);
 
 const pub = fileURLToPath(new URL('../public/', import.meta.url));
 const all = GALLERY.flatMap(sec => sec.items.map(it => ({ sec, it })));
@@ -90,7 +93,7 @@ await ready();
 $('#viewSeg button[data-view="final"]').click();
 const meta = {}, warnings = {};
 let sheetTotal=0, exportTotal=0;
-const selected = newItems.filter(({it}) => NEW_COLLECTION_IDS.includes(it.id)).filter((_, i) => i % shards === shard);
+const selected = newItems.filter(({it}) => (process.env.WAVE === 'next' ? NEXT_COLLECTION_IDS : NEW_COLLECTION_IDS).includes(it.id)).filter((_, i) => i % shards === shard);
 for (const { sec, it } of selected) {
   $('#openGallery').click();
   await delay(10);

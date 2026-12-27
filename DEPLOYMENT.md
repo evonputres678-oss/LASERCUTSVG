@@ -6,13 +6,15 @@ Production: [LASERCUTSVG at Saleem Studio](https://lasercutsvg.saleemstudio.work
 
 ## Included improvements
 
-- 995 ready-design presets (100 new in Studio 2.1, plus 50 from V2), editable with the original vector generators; all new designs have a preview thumbnail, dimensions and production metadata.
+- 1,042 ready-design presets (147 new in Studio 2.1/2.2, plus 50 from V2), editable with the original vector generators; all new designs have a preview thumbnail, dimensions and production metadata.
 - A dedicated dashboard with Create, Designs, Editor and Preview navigation; improved desktop/tablet/mobile layouts. Switch between Gallery mode (default) and Workshop mode without losing edits. The layout preference is remembered in your browser.
 - A diverse Featured category, a New category prioritizing recent designs, and all matches paginated for home search.
 - Cached category and multilingual search indexes; the 1.2 MB free shape pack loads only when a visitor actually selects a category or search that needs it.
 - On design changes, stale results are not displayed as current and downloads wait for the correct design. Existing full-quality rendering and file formats are kept.
 - Clearer artwork size versus the SVG bed-sized viewport, accurate decimal measurements and project-specific file names.
-- The 150 new design names and new interface labels are translated for Arabic, Kurdish (Badini), French and Turkish.
+- The 197 new design names and new interface labels are translated for Arabic, Kurdish (Badini), French and Turkish.
+
+- One-click ZIP bundles collect all SVG sheets, assembly/cut instructions and a manifest. Machine-control G-code is never included.
 
 ## Run locally
 

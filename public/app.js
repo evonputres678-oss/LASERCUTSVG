@@ -1068,7 +1068,7 @@ const BED_ONLY = new Set(['pieceMode', 'pieceDir', 'spOn', 'spW', 'spH', 'spJoin
 let lastChangeId = '', goPending = false;
 let inputRevision = 0, renderedRevision = -1;
 const previewCurrent = () => renderedRevision === inputRevision;
-const EXPORT_BTNS = '#download, #downloadAll, #savePic, #saveLbrn, #saveDxf, #saveGcode, #sendLaser, #playJob, #playJob2, #copySvg, #saveCopy, #reuseDesign, #driveSave, #stepsDl';
+const EXPORT_BTNS = '#download, #downloadBundle, #downloadAll, #savePic, #saveLbrn, #saveDxf, #saveGcode, #sendLaser, #playJob, #playJob2, #copySvg, #saveCopy, #reuseDesign, #driveSave, #stepsDl';
 const pendingDisabled = new Map();
 function setPreviewPending(on) {
   const pv = $('#preview');
@@ -1365,9 +1365,9 @@ function pixelsToPng({ pixels, w, h }) {
 
 // ---------- preview ----------
 function idle() { $('#editParts').disabled = true; $('#peBar').hidden = true; $('#pvwrap').classList.remove('editing'); $('#copySvg').disabled = $('#reuseDesign').disabled = $('#saveCopy').disabled = $('#saveLbrn').disabled = $('#saveGcode').disabled = $('#saveDxf').disabled = $('#sendLaser').disabled = $('#playJob').disabled = true; $('#savePic').hidden = true; $('#stepsBox').hidden = true; $('#preview').classList.remove('final'); }
-function showEmpty() { idle(); state.raw = state.result = null; state.steps = []; $('#preview').innerHTML = EMPTY_HTML; hideFacts(); renderHomeRecent(); $('#download').disabled = true; $('#downloadAll').hidden = true; $('#sheetSeg').hidden = true; $('#stats').innerHTML = ''; $('#warnings').innerHTML = ''; }
+function showEmpty() { idle(); state.raw = state.result = null; state.steps = []; $('#preview').innerHTML = EMPTY_HTML; hideFacts(); renderHomeRecent(); $('#download').disabled = true; $('#downloadBundle').disabled = true; $('#downloadBundle').hidden = true; $('#downloadAll').hidden = true; $('#sheetSeg').hidden = true; $('#stats').innerHTML = ''; $('#warnings').innerHTML = ''; }
 function showMessage(msg, err = false) {
-  idle(); state.raw = state.result = null; state.steps = []; hideFacts(); $('#download').disabled = true; $('#downloadAll').hidden = true; $('#sheetSeg').hidden = true; $('#stats').innerHTML = '';
+  idle(); state.raw = state.result = null; state.steps = []; hideFacts(); $('#download').disabled = true; $('#downloadBundle').disabled = true; $('#downloadBundle').hidden = true; $('#downloadAll').hidden = true; $('#sheetSeg').hidden = true; $('#stats').innerHTML = '';
   $('#preview').innerHTML = `<div class="empty ${err ? 'error' : ''}"><p>${escapeHtml(msg)}</p></div>`; $('#warnings').innerHTML = '';
 }
 const escapeHtml = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -1429,6 +1429,7 @@ function render() {
     catch (e) { console.error(e); state.look = null; $('#preview').innerHTML = '<div class="empty"><p>The finished look could not be drawn for this design.</p></div>'; }
   } else { $('#preview').innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 ${W} ${H}" width="${W * 4}" height="${H * 4}">${body}</svg>`; if (arr) { arrangeWire(); arrangeMsg(); } }
   $('#download').disabled = false;
+  $('#downloadBundle').hidden = false; $('#downloadBundle').disabled = false;
   const unit = res.kind === 'project' || res.split ? 'sheet' : 'layer';
   $('#download').textContent = sheets.length > 1 ? (state.sheet === -2 ? 'Download the pieces as placed' : state.sheet === -1 ? 'Download all layers' : `Download ${unit} ${state.sheet + 1}`) : 'Download SVG';
   $('#downloadAll').hidden = !res.combined;
@@ -1606,6 +1607,7 @@ function peLive() {
   });
 }
 function peRender() {
+  $('#downloadBundle').disabled = true;
   const fin = state.view === 'final';
   if (fin) { closeEdit(); return; }
   const { body, W, H } = peBody();
@@ -2035,10 +2037,32 @@ $('#download').onclick = async () => {
   rememberRecent();
   if (res.sheets.length === 1) return saveFile(name + '.svg', finalSvg(res.sheets[0].svg));
   if (state.sheet === -2 && res.placed) return saveFile(`${name}_pieces-placed.svg`, res.placed.svg);
-  if (state.sheet >= 0) return saveFile(`${name}_${res.sheets[state.sheet].name}.svg`, res.sheets[state.sheet].svg);
-  for (const s of res.sheets) { if (!await saveFile(`${name}_${s.name}.svg`, s.svg)) break; await new Promise(r => setTimeout(r, 400)); }
+  if (state.sheet >= 0) return saveFile(`${name}_${res.sheets[state.sheet].name}.svg`, finalSvg(res.sheets[state.sheet].svg));
+  for (const s of res.sheets) { if (!await saveFile(`${name}_${s.name}.svg`, finalSvg(s.svg))) break; await new Promise(r => setTimeout(r, 400)); }
 };
 $('#downloadAll').onclick = () => state.result?.combined && saveFile(baseName() + '_all-layers.svg', state.result.combined);
+$('#downloadBundle').onclick = async () => {
+  const res = state.result, rev = inputRevision;
+  if (!res?.sheets?.length || !previewCurrent() || pe.on) return;
+  const btn = $('#downloadBundle'), name = baseName();
+  btn.disabled = true;
+  try {
+    const { projectBundle } = await import('./core/project-bundle.js');
+    // Never export a stale build if the user changed the design while loading the ZIP writer.
+    if (res !== state.result || rev !== inputRevision || !previewCurrent() || pe.on) return;
+    const zip = projectBundle({
+      base: name, title: designTitle(), kind: res.kind, split: res.split,
+      sheets: res.sheets.map(s => ({ ...s, svg: finalSvg(s.svg) })),
+      notes: res.notes, warnings: res.warnings, instructions: instructionsText(),
+    });
+    rememberRecent();
+    if (await saveFile(name + '_sheets.zip', zip, 'application/zip')) toast(tr('Project ZIP downloaded.'));
+  } catch (e) {
+    console.error(e); toast(tr('Could not make the ZIP. Download the sheets individually.'));
+  } finally {
+    if (res === state.result && rev === inputRevision && previewCurrent() && !pe.on) btn.disabled = false;
+  }
+};
 
 // ---------- Google Drive ----------
 function driveUI() {
@@ -3426,7 +3450,8 @@ function genericSteps(res) {
   else if (hasEng && hasCut) st.push('Run the engraving (black) first, then the cut (red), so the piece does not move while it is engraved.');
   else if (hasCut) st.push(`Cut it in ${t} mm plywood or MDF. Try a small test on a scrap first to check power and speed.`);
   else st.push('Engrave it on a board of your choice. Try the power on a scrap first.');
-  if (res.sheets.length > 1) st.push(`Cut each layer as its own sheet, all in ${t} mm wood. Glue them on top of each other with the edges lined up: the highest layer number goes at the bottom and Layer 1 on top.`);
+  if (res.split) st.push('Cut each separate sheet, then join the pieces as shown in the preview.');
+  else if (res.sheets.length > 1) st.push(`Cut each layer as its own sheet, all in ${t} mm wood. Glue them on top of each other with the edges lined up: the highest layer number goes at the bottom and Layer 1 on top.`);
   if (hasCut) st.push('Press the piece out gently, sand the edges lightly and wipe the smoke marks off with a slightly damp cloth.');
   if (state.mode === 'photo' && $('#puzzleOn').checked) st.push('Leave the sheet on the bed until all the cuts are done. Lift the pieces out, sand the backs lightly and keep the puzzle in a bag or box. 4 mm wood gives stronger pieces than 3 mm.');
   else if ($('#holeOn')?.checked && state.src !== 'project') st.push('Thread a ribbon or string through the hole to hang it.');
@@ -3447,15 +3472,18 @@ function designTitle() {
   }
   return baseName().replace(/_[a-z]+$/, '').replace(/-/g, ' ');
 }
-$('#stepsDl').onclick = () => {
-  if (!state.steps?.length) return;
+function instructionsText() {
+  if (!state.steps?.length) return '';
   const title = designTitle();
   const parts = state.result?.kind === 'project' ? state.result.pieces.map(p => p.label || p.name) : [];
-  const txt = [`${title}: how to cut and put it together`, '',
+  return [`${title}: how to cut and put it together`, '',
     ...(parts.length > 1 ? [`Parts: ${parts.join(', ')}.`, ''] : []),
     ...state.steps.map((x, i) => `${i + 1}. ${x}`), '',
     `Laser SVG Maker. ${COPYRIGHT}.`].join('\r\n');
-  saveFile(baseName() + '_instructions.txt', txt, 'text/plain');
+}
+$('#stepsDl').onclick = () => {
+  const txt = instructionsText();
+  if (txt) saveFile(baseName() + '_instructions.txt', txt, 'text/plain');
 };
 
 // ---------- finished-look picture ----------
