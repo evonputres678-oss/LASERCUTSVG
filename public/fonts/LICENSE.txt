@@ -1,0 +1,19 @@
+All fonts in this folder are under the SIL Open Font License 1.1 (https://openfontlicense.org).
+The full licence text with each font's copyright line is in licenses/<font>.txt for the fonts added in December 2026.
+
+Earlier fonts:
+Noto Sans Syriac Eastern, Noto Naskh Arabic, Noto Kufi Arabic (Google / Noto project),
+Amiri (Khaled Hosny), Alfa Slab One (JM Solé), Lobster (Pablo Impallari), Pacifico (Vernon Adams),
+Fredoka (Milena Brandão), Cinzel Decorative (Natanael Gama), Berkshire Swash (Astigmatic).
+
+Added December 2026 (downloaded from github.com/google/fonts, ofl folder):
+Sureth: Noto Sans Syriac (Estrangela), Noto Sans Syriac Eastern, Noto Sans Syriac Western (Serto) - The Noto Project Authors.
+Arabic and Kurdish: Vazirmatn, Reem Kufi, Harmattan (SIL), Lateef (SIL), Scheherazade New (SIL), Aref Ruqaa, Mirza, Jomhuria (KB-Studio), Cairo, Lalezar, Rakkas (Zeynep Akay).
+Latin (English, Turkish, French): Poppins, Montserrat, Bebas Neue (Dharma Type), Anton, Archivo Black, Playfair Display,
+Righteous (Astigmatic), Bungee, Amatic SC, Great Vibes, Dancing Script, Sacramento (Astigmatic).
+
+HarfBuzz (vendor/harfbuzz) is under the MIT-style "Old MIT" license, see its LICENSE file.
+
+Added 25 December 2026 (github.com/google/fonts, ofl folder; letters trimmed to Latin and Arabic to keep files small, as the licence allows):
+arizonia, arvo, barlowcondensed, birthstonebounce, blakahollow, bungeeinline, bungeeoutline, bungeeshade, clickerscript, corinthia, dmserifdisplay, fasterone, graduate, gravitasone, handjet, holtwoodonesc, imperialscript, knewave, leaguegothic, londrinaoutline, londrinashadow, londrinasolid, lora, marckscript, merienda, montserrat, mrdafoe, niconne, nunito, patuaone, pirataone, plaster, playball, playfairdisplay, poppins, racingsansone, raleway, rampartone, rubikdoodleshadow, rubikmoonrocks, sansitaswashed, stylescript, teko, tiltprism, tiltwarp, unifrakturmaguntia, waterbrush, yesteryear, zillaslabhighlight.
+Each font's copyright line and the licence are in licenses/<family>.txt.

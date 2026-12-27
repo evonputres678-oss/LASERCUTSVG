@@ -1,0 +1,39 @@
+# Builds the Android app (a Trusted Web Activity that opens laser.doctorsaleem.com full screen).
+# Legacy Android build; manual only until its website URL and app association are updated.
+# The APK is built unsigned and put, with apksigner.jar, on the android-build branch;
+# it is signed afterwards with the app's own key, which is never stored in this repository.
+name: Build Android app
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - name: Build the APK (unsigned)
+        working-directory: android
+        run: gradle --no-daemon --stacktrace assembleRelease
+      - name: Put the APK and the signing tool on the android-build branch
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          mkdir -p /tmp/out
+          cp android/app/build/outputs/apk/release/app-release-unsigned.apk /tmp/out/
+          cp "$BT/lib/apksigner.jar" /tmp/out/
+          echo "built from ${GITHUB_SHA} with $(basename "$BT")" > /tmp/out/BUILD.txt
+          cd /tmp/out
+          git init -q -b android-build
+          git add .
+          git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -q -m "Unsigned APK from ${GITHUB_SHA::7}"
+          git push -q -f "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" android-build

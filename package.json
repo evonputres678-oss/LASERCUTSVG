@@ -1,0 +1,20 @@
+{
+  "name": "lasercutsvg",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Turn a picture, a name or an idea into an SVG ready for laser cutting and engraving.",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "serve": "node serve.mjs",
+    "test": "node test/run.mjs",
+    "test:studio": "node test/studio-gallery.mjs",
+    "test:deployment": "node test/standalone-deploy.mjs",
+    "test:preview": "node test/preview-regression.mjs"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0",
+    "jsdom": "31.3.0"
+  }
+}
