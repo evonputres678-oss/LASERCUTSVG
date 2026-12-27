@@ -1973,9 +1973,11 @@ function showFacts(res, pv0, fin) {
   if (sl) {
     const mt = MATERIALS[val('lzMaterial')], mach = document.getElementById('machine')?.selectedOptions?.[0]?.textContent || '';
     const tt = state.src === 'project' ? mm1(num('matT') || 3) : null;
-    const cutF = num('lzCutF'), cutP = num('lzCutP'), pas = num('lzPasses') || 1, engF = num('lzEngF'), engP = num('lzEngP');
+    const settings = machineOpts();
+    const { speed: cutF, power: cutP, passes: pas } = settings.cut;
+    const { speed: engF, power: engP } = settings.engrave;
     sl.innerHTML = `<b>Laser settings to start from</b> <span>${escapeHtml(mach)}</span> · <span>${escapeHtml(mt ? mt.label : 'Your own numbers')}</span>` + (tt ? ` · <span>Wood ${tt} mm</span>` : '')
-      + (cutF ? ` · <span>Cut ${cutF} mm/min, ${cutP}%, ${pas} ${pas === 1 ? 'pass' : 'passes'}</span>` : '') + (engF ? ` · <span>Engrave ${engF} mm/min, ${engP}%</span>` : '')
+      + (cutF && cutP > 0 && pas > 0 ? ` · <span>Cut ${cutF} mm/min, ${cutP}%, ${pas} ${pas === 1 ? 'pass' : 'passes'}</span>` : ' · <span>Cutting disabled</span>') + (engF ? ` · <span>Engrave ${engF} mm/min, ${engP}%</span>` : '')
       + ` <small>Starting values only: test on a scrap first, or make the Speed and power test card under Laser speed and power.</small>`;
     sl.hidden = false;
   }
@@ -3935,15 +3937,21 @@ function applyMachine(key) {
 }
 function machineOpts() {
   const m = MACHINES[val('machine')] || MACHINES.x20pro;
-  const n = (id, lo, hi, d) => { const v = num(id); return Number.isFinite(v) && v > 0 ? Math.min(hi, Math.max(lo, v)) : d; };
+  // Zero power or passes is intentional, not a missing value. A selected
+  // engrave-only material must never inherit cutting settings from another preset.
+  const n = (id, lo, hi, d) => {
+    const raw = val(id), v = Number(raw);
+    return raw !== '' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d;
+  };
+  const noCut = MATERIALS[val('lzMaterial')]?.cut === null;
   return { ...m, sMax: n('lzSmax', 1, 100000, m.sMax),
     engrave: { speed: n('lzEngF', 10, 30000, m.engrave.speed), power: n('lzEngP', 0, 100, m.engrave.power), lpmm: n('lzLpmm', 1, 40, 10) },
     score: { speed: n('lzScoF', 10, 30000, m.score.speed), power: n('lzScoP', 0, 100, m.score.power) },
-    cut: { speed: n('lzCutF', 10, 30000, m.cut.speed), power: n('lzCutP', 0, 100, m.cut.power), passes: Math.round(n('lzPasses', 1, 20, 1)) } };
+    cut: { speed: n('lzCutF', 10, 30000, m.cut.speed), power: noCut ? 0 : n('lzCutP', 0, 100, m.cut.power), passes: noCut ? 0 : Math.round(n('lzPasses', 0, 20, 1)) } };
 }
 function applyMaterial(key) {
   const mt = MATERIALS[key]; if (!mt) { $('#lzMatNote').textContent = ''; return; }
-  const set = { lzEngF: mt.engrave.speed, lzEngP: mt.engrave.power, lzLpmm: mt.engrave.lpmm, lzScoF: mt.score.speed, lzScoP: mt.score.power, lzCutF: mt.cut.speed, lzCutP: mt.cut.power, lzPasses: mt.cut.passes };
+  const set = { lzEngF: mt.engrave.speed, lzEngP: mt.engrave.power, lzLpmm: mt.engrave.lpmm, lzScoF: mt.score.speed, lzScoP: mt.score.power, lzCutF: mt.cut?.speed, lzCutP: mt.cut?.power ?? 0, lzPasses: mt.cut?.passes ?? 0 };
   for (const [id, v] of Object.entries(set)) { const el = document.getElementById(id); if (el && v != null) el.value = v; }
   $('#lzMatNote').textContent = mt.note || '';
 }
@@ -3965,7 +3973,7 @@ function frameAt(job) {
   const pts = [[0, 0], [W, 0], [W, H], [0, H], [0, 0]].map(([x, y]) => `G0 X${f(x - ax)} Y${f(y - ay)}`);
   return ['G92 X0 Y0', 'G21', 'G90', 'M5', 'F3000', ...pts, 'G0 X0 Y0', 'G92.1'];
 }
-$('#machine').addEventListener('change', () => { applyMachine(val('machine')); changed(); toast(`Bed set to ${num('bedW')} × ${num('bedH')} mm, with speed and power to start from.`); });
+$('#machine').addEventListener('change', () => { applyMachine(val('machine')); if (MATERIALS[val('lzMaterial')]) applyMaterial(val('lzMaterial')); changed(); toast(`Bed set to ${num('bedW')} × ${num('bedH')} mm, with speed and power to start from.`); });
 // the sheets to send: the one picked above the preview, or all of them
 function chosenSheets() {
   const res = state.result; if (!res) return [];

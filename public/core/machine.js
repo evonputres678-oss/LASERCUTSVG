@@ -38,13 +38,23 @@ export function sheetJob(res, sheet) {
 const area = pts => { let s = 0; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) s += (pts[j][0] + pts[i][0]) * (pts[j][1] - pts[i][1]); return s / 2; };
 const bboxArea = pts => { let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (const [x, y] of pts) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); } return (x1 - x0) * (y1 - y0); };
 
+// Geometry exports retain all design layers; machine-operation exports and
+// estimates must exclude explicitly disabled operations.
+export function activeMachineJob(job, m) {
+  const engrave = m.engrave?.power > 0, score = m.score?.power > 0;
+  const cut = m.cut?.power > 0 && (m.cut.passes ?? 1) > 0;
+  return { ...job, eng: engrave ? job.eng || [] : [], raster: engrave ? job.raster : null,
+    score: score ? job.score || [] : [], cut: cut ? job.cut || [] : [] };
+}
+
 // ---------------- LightBurn project (.lbrn2) ----------------
 // Layers use LightBurn's own colours: 00 black = engrave (fill), 01 blue = score (line), 02 red = cut (line).
 export function toLightBurn(job, m, { name = 'Laser SVG Maker' } = {}) {
   const L = [];
   const setting = (type, index, nm, s, priority, extra = '') =>
     `    <CutSetting type="${type}">\n        <index Value="${index}"/>\n        <name Value="${esc(nm)}"/>\n        <minPower Value="${type === 'Scan' ? 0 : Math.min(s.power, 10)}"/>\n        <maxPower Value="${s.power}"/>\n        <minPower2 Value="${type === 'Scan' ? 0 : Math.min(s.power, 10)}"/>\n        <maxPower2 Value="${s.power}"/>\n        <speed Value="${f3(s.speed / 60)}"/>\n        <priority Value="${priority}"/>\n        <numPasses Value="${s.passes || 1}"/>${extra}\n    </CutSetting>`;
-  const used = { eng: job.eng.length > 0, score: job.score.length > 0, cut: job.cut.length > 0 };
+  const used = { eng: job.eng.length > 0 && m.engrave.power > 0, score: job.score.length > 0 && m.score.power > 0,
+    cut: job.cut.length > 0 && !!m.cut && m.cut.power > 0 && (m.cut.passes ?? 1) > 0 };
   if (used.eng) L.push(setting('Scan', 0, 'Engrave', m.engrave, 0, `\n        <interval Value="${f3(1 / (m.engrave.lpmm || 10))}"/>`));
   if (used.score) L.push(setting('Cut', 1, 'Score', m.score, 1));
   if (used.cut) L.push(setting('Cut', 2, 'Cut', m.cut, 2));
@@ -57,9 +67,11 @@ export function toLightBurn(job, m, { name = 'Laser SVG Maker' } = {}) {
     if (r.closed) prims.push(`L${n - 1} 0`);
     return `    <Shape Type="Path" CutIndex="${index}">\n        <XForm>1 0 0 1 0 0</XForm>\n        <VertList>${v}</VertList>\n        <PrimList>${prims.join('')}</PrimList>\n    </Shape>`;
   };
-  for (const r of job.eng) L.push(shape(r, 0));
-  for (const r of job.score) L.push(shape(r, 1));
-  for (const r of job.cut) L.push(shape(r, 2));
+  // LightBurn carries machine settings, unlike SVG/DXF. Omit disabled
+  // operations entirely: a zero pass count must never turn into one full-power pass.
+  if (used.eng) for (const r of job.eng) L.push(shape(r, 0));
+  if (used.score) for (const r of job.score) L.push(shape(r, 1));
+  if (used.cut) for (const r of job.cut) L.push(shape(r, 2));
   return `<?xml version="1.0" encoding="UTF-8"?>\n<LightBurnProject AppVersion="1.7.00" FormatVersion="1" MaterialHeight="0" MirrorX="False" MirrorY="False">\n${L.filter(Boolean).join('\n')}\n    <Notes ShowOnLoad="0" Notes="${esc(name + '. Made with Laser SVG Maker, (c) Doctor Saleem Andraws. Speeds and powers are starting points for 3 mm plywood: test on a scrap first.')}"/>\n</LightBurnProject>\n`;
 }
 
@@ -165,10 +177,10 @@ export function toGcode(job, m, { origin = 'home', name = 'Laser SVG Maker' } = 
       g.push('G1 S0');
     }
   };
-  if (job.eng.length) scan(fillLines(job.eng, job.engRule, 1 / (m.engrave.lpmm || 10), job.H), m.engrave);
-  if (job.raster) scan(rasterLines(job.raster), m.engrave);
-  if (job.score.length) trace(job.score, m.score, 1, 'score');
-  if (job.cut.length) {
+  if (job.eng.length && m.engrave.power > 0) scan(fillLines(job.eng, job.engRule, 1 / (m.engrave.lpmm || 10), job.H), m.engrave);
+  if (job.raster && m.engrave.power > 0) scan(rasterLines(job.raster), m.engrave);
+  if (job.score.length && m.score.power > 0) trace(job.score, m.score, 1, 'score');
+  if (job.cut.length && m.cut && m.cut.power > 0 && (m.cut.passes ?? 1) > 0) {
     // inner cuts first, so a piece never drops out before its holes are cut
     const order = job.cut.slice().sort((a, b) => bboxArea(a.pts) - bboxArea(b.pts));
     trace(order, m.cut, Math.max(1, Math.round(m.cut.passes || 1)), 'cut');

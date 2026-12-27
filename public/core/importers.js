@@ -80,7 +80,7 @@ function bulgePts(p, q, b) {
 }
 
 // ---------- DXF ----------
-const DXF_UNITS = { 1: 25.4, 2: 304.8, 4: 1, 5: 10, 6: 1000, 8: 0.0254, 9: 0.0254, 10: 914.4 };
+const DXF_UNITS = { 1: 25.4, 2: 304.8, 4: 1, 5: 10, 6: 1000, 3: 1609344, 7: 1000000, 8: 0.0000254, 9: 0.0254, 10: 914.4, 11: 1e-7, 12: 1e-6, 13: 0.001, 14: 100, 15: 10000, 16: 100000 };
 
 export function importDXF(text) {
   const raw = String(text).split(/\r?\n/);
@@ -200,7 +200,7 @@ function parseVal(s, i = 0) {
     if (c === '[') { i++; const a = []; for (;;) { ws(); if (s[i] === ']' || i >= s.length) { i++; return a; } a.push(val()); } }
     if (c === '/') return { n: name() };
     if (c === '(') { let d = 1, out = ''; i++; while (i < s.length && d) { const ch = s[i++]; if (ch === '\\') { out += s[i++]; continue; } if (ch === '(') d++; if (ch === ')') d--; if (d) out += ch; } return { s: out }; }
-    if (c === '<') { const j = s.indexOf('>', i); const h = s.slice(i + 1, j); i = j + 1; return { s: h }; }
+    if (c === '<') { const j = s.indexOf('>', i); if (j < 0) throw new Error('Truncated PDF hex string.'); const h = s.slice(i + 1, j); i = j + 1; return { s: h }; }
     const m = /^[+-]?(\d+\.?\d*|\.\d+)/.exec(s.slice(i, i + 40));
     if (m) {
       const r = /^(\d+)\s+(\d+)\s+R\b/.exec(s.slice(i, i + 40));
@@ -230,6 +230,7 @@ async function readPdfObjects(bytes) {
       let st = j + 6; if (s[st] === '\r') st++; if (s[st] === '\n') st++;
       let len = typeof v?.Length === 'number' ? v.Length : -1;
       let en = len >= 0 && s.startsWith('endstream', skipWs(s, st + len)) ? st + len : s.indexOf('endstream', st);
+      if (en < st) throw new Error('Truncated PDF stream.');
       let e2 = en; while (e2 > st && (s[e2 - 1] === '\n' || s[e2 - 1] === '\r') && len < 0) e2--;
       o.raw = bytes.subarray(st, e2);
       re.lastIndex = en + 9;

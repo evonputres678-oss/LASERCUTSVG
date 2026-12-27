@@ -4,7 +4,7 @@
 // Works on the job object from machine.js sheetJob(): { W, H, eng: [ring], engRule, score: [ring], cut: [ring], raster }
 // where a ring is { pts: [[x, y], ...], closed } in mm with y down (as in the SVG).
 // Pure JS, browser and Node. (c) Doctor Saleem Andraws.
-import { fillLines } from './machine.js';
+import { fillLines, activeMachineJob } from './machine.js';
 
 const f3 = v => +(+v).toFixed(3);
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
@@ -29,7 +29,7 @@ export const MATERIALS = {
 export function withMaterial(m, key) {
   const mat = typeof key === 'string' ? MATERIALS[key] : key;
   if (!mat) return m;
-  return { ...m, engrave: { ...m.engrave, ...mat.engrave }, score: { ...m.score, ...mat.score }, cut: mat.cut ? { ...m.cut, ...mat.cut } : { ...m.cut, passes: 0 } };
+  return { ...m, engrave: { ...m.engrave, ...mat.engrave }, score: { ...m.score, ...mat.score }, cut: mat.cut ? { ...m.cut, ...mat.cut } : { ...m.cut, power: 0, passes: 0 } };
 }
 
 // ---------------- small geometry ----------------
@@ -192,7 +192,10 @@ function perfGaps(L, { cutMM = 0, skipMM = 0 } = {}) {
 export function toGcodePlus(job, m, opts = {}) {
   const o = { origin: 'here', anchor: 'bl', dynamic: true, tabs: null, perforate: null, leadInMM: 0, zStepMM: 0, crossHatch: false, optimize: true, overscanMM: 1.5, name: 'Laser SVG Maker', ...opts };
   if (o.origin === 'home') o.anchor = 'bl';
-  const jb = o.optimize ? optimizeJob(job) : job;
+  // Machine operations with zero power/passes are disabled, not defaulted.
+  // Leave the original design geometry intact for SVG/DXF exports.
+  const active = activeMachineJob(job, m);
+  const jb = o.optimize ? optimizeJob(active) : active;
   const S = pct => Math.round(Math.max(0, Math.min(100, pct)) / 100 * (m.sMax || 1000));
   const ax = { l: 0, c: job.W / 2, r: job.W }, ay = { b: 0, m: job.H / 2, t: job.H };
   const anc = o.anchor === 'c' ? ['c', 'm'] : [o.anchor[1] === 'c' ? 'c' : o.anchor[1], o.anchor[0]];
@@ -321,6 +324,7 @@ export function previewPath(job, { optimize = true } = {}) {
 
 // Lengths and an estimate of the time the job takes. m: machine with engrave/score/cut speeds (mm/min) and maxSpeed.
 export function jobStats(job, m) {
+  job = activeMachineJob(job, m);
   const cutRings = job.cut || [], passes = m.cut ? Math.max(0, Math.round(m.cut.passes ?? 1)) : 0;
   const cutMM = cutRings.reduce((s, r) => s + ringLen(r), 0);
   const scoreMM = (job.score || []).reduce((s, r) => s + ringLen(r), 0);
@@ -375,6 +379,10 @@ function svgOf(W, H, { eng = [], score = [], cut = [] }, note) {
 // so the G-code (not the SVG alone) carries the test; the SVG is for looking and for LightBurn users who set it by hand.
 export function testGrid({ material = 'birch3', m = null, rows = 5, cols = 5, speedMin, speedMax, powerMin, powerMax, size = 10, mode = 'engrave', cutOut = true, origin = 'here' } = {}) {
   const mat = typeof material === 'string' ? MATERIALS[material] : material;
+  if (mat?.cut === null) {
+    if (mode === 'cut') throw new Error('This material is for engraving only. Choose a cutting material for a cut test.');
+    cutOut = false;
+  }
   const base = mat?.[mode === 'cut' ? 'cut' : 'engrave'] || { speed: 3000, power: 30 };
   const sMax = m?.sMax || 1000, maxSpeed = m?.maxSpeed || 12000;
   const smin = speedMin ?? Math.round(base.speed * 0.5), smax = speedMax ?? Math.round(base.speed * 1.5);
@@ -396,7 +404,7 @@ export function testGrid({ material = 'birch3', m = null, rows = 5, cols = 5, sp
   const cellRings = cells.map(cl => rectRing([cl.x, cl.y, cl.size, cl.size]));
   const job = { W, H, eng: mode === 'cut' ? eng : [...eng, ...cellRings], engRule: 'nonzero', score: [], cut: mode === 'cut' ? [...cellRings, ...cut] : cut, raster: null };
   // G-code: labels at the material's own engrave setting, then each square at its own setting, then the card outline.
-  const labelM = { sMax, maxSpeed, engrave: mat?.engrave || { speed: 6000, power: 25, lpmm: 10 }, score: { speed: 3000, power: 10 }, cut: { ...(mat?.cut || { speed: 400, power: 100 }), passes: mat?.cut?.passes || 1 } };
+  const labelM = { sMax, maxSpeed, engrave: mat?.engrave || { speed: 6000, power: 25, lpmm: 10 }, score: { speed: 3000, power: 10 }, cut: mat?.cut === null ? { speed: 400, power: 0, passes: 0 } : { ...(mat?.cut || { speed: 400, power: 100 }), passes: mat?.cut?.passes ?? 1 } };
   const g = [`; Material test card: ${mat?.label || 'material'}, ${mode}. Speed (mm/min) across, power (%) down.`, '; Made with Laser SVG Maker, (c) Doctor Saleem Andraws'];
   const body = t => t.split('\n').filter(l => l && !/^(;|G21|G90|G94|G92|M2|M5|M4 S0|M3 S0|G0 X0 Y0$|G92\.1)/.test(l));
   g.push('G21', 'G90', 'G94', 'M5'); if (origin === 'here') g.push('G92 X0 Y0'); g.push('M4 S0');

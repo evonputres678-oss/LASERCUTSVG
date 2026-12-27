@@ -19,6 +19,30 @@ const circ = (cx, cy, r, n = 48) => poly(Array.from({ length: n }, (_, i) => [cx
 const inPoly = (pts, x, y) => { let r = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const [xi, yi] = pts[i], [xj, yj] = pts[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) r = !r; } return r; };
 const edgeDist = (pts, x, y) => { let d = Infinity; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const [ax, ay] = pts[j], [bx, by] = pts[i], dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / L)); d = Math.min(d, Math.hypot(x - ax - t * dx, y - ay - t * dy)); } return d; };
 
+// Only score an assembly guide where there is continuous solid material.
+// A conservative clearance and sampling interval keep the whole trace away
+// from cut edges and holes, including concave shapes and hollow rings.
+function safeGuide(part, guide) {
+  const b = bboxOf(guide);
+  if (b.x0 < 0 || b.y0 < 0 || b.x1 > part.w || b.y1 > part.h) return false;
+  const boundary = [...part.cutUnion, ...part.cut].flatMap(d => flatten(parsePath(d), 0.05)).filter(r => r.length > 2);
+  const solid = (x, y) => {
+    let inside = false;
+    for (const ring of boundary) {
+      if (edgeDist(ring, x, y) < 0.35) return false;
+      if (inPoly(ring, x, y)) inside = !inside;
+    }
+    return inside;
+  };
+  for (const d of guide) for (const r of flatten(parsePath(d), 0.05)) {
+    for (let i = 0; i < r.length; i++) {
+      const a = r[i], b = r[(i + 1) % r.length], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.5));
+      for (let j = 0; j < n; j++) if (!solid(a[0] + (b[0] - a[0]) * j / n, a[1] + (b[1] - a[1]) * j / n)) return false;
+    }
+  }
+  return true;
+}
+
 // ================================================================ layered stack
 export const ST_SHAPES = {
   heart: 'Heart', star: 'Star', tooth: 'Tooth', flower: 'Flower', circle: 'Circle', hexagon: 'Hexagon',
@@ -90,6 +114,7 @@ export async function stackParts(opts = {}, ctx = {}) {
   const layerD = (s) => xf(base, [s, 0, 0, s, c.x * (1 - s), c.y * (1 - s)]);
   const sc = Array.from({ length: N }, (_, k) => profileAt(profile, k, N));
   const parts = [], faces = [];
+  let skippedGuides = 0;
   const pinR = 1.6; // 3.2 mm hole: a 3 mm dowel or a cocktail stick
   for (let k = 0; k < N; k++) {
     const s = sc[k], d = layerD(s), lb = bboxOf(d), pad = 0;
@@ -105,9 +130,14 @@ export async function stackParts(opts = {}, ctx = {}) {
       if (hole) part.cut.push(...mv([hole]));
       else { innerS = 0; warnings.push(`Layer ${k + 1} is too small for a ${wall} mm wall: it stays solid.`); }
     }
-    // a guide line for the next layer (scored, hidden under that layer)
-    if (guides && k < N - 1 && Math.abs(sc[k + 1] - s) > 0.004) part.score.push(...mv(layerD(sc[k + 1])));
     if (pins && k < N - 1 && c.r * s > 6) part.cut.push(circ(cx, cy, pinR, 24));
+    // Rising layers may overhang; shrinking rings may guide across the hole.
+    // Omit those guides entirely rather than scoring air or a neighbouring part.
+    if (guides && k < N - 1 && Math.abs(sc[k + 1] - s) > 0.004) {
+      const guide = mv(layerD(sc[k + 1]));
+      if (sc[k + 1] < s && safeGuide(part, guide)) part.score.push(...guide);
+      else skippedGuides++;
+    }
     // the layer number, under the next layer
     if (numbers && k < N - 1) {
       const nd = await shapeText(ctx, String(k + 1), 'poppins', notes);
@@ -133,10 +163,11 @@ export async function stackParts(opts = {}, ctx = {}) {
   const H = N * t;
   notes.push(`${N} layers of ${f1(t)} mm make it ${f1(H)} mm tall. Cut every layer from the same ${f1(t)} mm wood.`);
   if (pins) notes.push('A 3.2 mm hole goes through every layer but the top: push a 3 mm dowel or a cocktail stick through them while you glue, so the layers line up.');
-  if (guides) notes.push('The blue line on each layer shows where the next layer sits: score it lightly (or engrave it at low power).');
+  if (guides) notes.push('Where present, blue guide lines show where the next layer sits: score lightly (or engrave at low power).');
+  if (skippedGuides) notes.push('Some guide lines are omitted because they would extend past a cut edge or into a hole. Centre those layers by eye.');
   if (hollow) notes.push(`The rings have ${f1(wall)} mm walls; layer 1 is the solid floor. Seal the inside with varnish before you use it, and keep it for dry things.`);
   const steps = ['Cut all the layers (the numbers are engraved where the next layer will cover them).',
-    pins ? 'Put a 3 mm dowel or a cocktail stick upright in layer 1, then slide on layer 2, 3 and so on over it.' : 'Lay layer 1 down, then put each next layer on top, on its blue guide line.',
+    pins ? 'Put a 3 mm dowel or a cocktail stick upright in layer 1, then slide on layer 2, 3 and so on over it.' : 'Lay layer 1 down, then centre each next layer on top. Use its blue guide line where present.',
     'Spread a thin coat of wood glue between the layers and press them together (clamps or a heavy book) until dry.',
     hollow ? 'Sand the outside smooth with coarse then fine sandpaper to round the steps, and the inside if you can reach it.' : 'Sand the steps a little to round them, or leave them sharp for the layered look.'];
   return { parts, notes, warnings, steps, title: ST_PROFILES[profile],

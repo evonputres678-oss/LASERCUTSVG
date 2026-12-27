@@ -2,6 +2,7 @@
 // Engraving appears row by row, then each score and cut line is drawn in the order the laser takes it,
 // with the head moving between them. Nothing is sent to a laser.
 import { previewPath, jobStats } from './laserjob.js';
+import { activeMachineJob } from './machine.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const f = v => +(+v).toFixed(3);
@@ -9,6 +10,7 @@ const el = (tag, at = {}) => { const e = document.createElementNS(NS, tag); for 
 
 // The plan: a list of steps with the time each takes on the real machine (seconds).
 export function planJob(job, m, engD = '') {
+  job = activeMachineJob(job, m);
   const pp = previewPath(job), st = jobStats(job, m);
   const steps = [], spd = (s, d) => Math.max(1, s?.speed || d) / 60, travel = Math.max(1, m.maxSpeed || 6000) / 60;
   let at = [0, job.H];

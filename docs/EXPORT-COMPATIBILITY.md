@@ -1,0 +1,7 @@
+# Design and laser export compatibility
+
+- SVG uses explicit millimetre dimensions and separate black engraving, blue score and red cutting geometry. The selected material does not change the geometry or remove design layers. Set the operation/power from your own machine software after importing.
+- DXF uses ASCII AutoCAD R12 (AC1009) polylines and lines, with separate ENGRAVE, SCORE and CUT layers. Coordinates are in millimetres; if CAD/CAM asks for import units, choose millimetres. DXF engraving is outline geometry, not an automatically filled scan. Imported DXF uses its INSUNITS setting when present.
+- LightBurn project exports and GRBL machine-operation exports use the selected machine settings. Zero power or zero cutting passes disables that operation; the Slate and Anodised Aluminium presets have cutting disabled. Playback and estimated job times also exclude disabled operations. LightBurn project export does not include the raster photo itself; use SVG or the supported machine export for photo work.
+- Speed/power presets are starting points, not validated settings for every laser. Confirm units, work area, material suitability and all enabled operations in your own software before starting.
+- Regression checks: `node test/export-compatibility.mjs` uses generated geometric fixtures and the actual application entry point. It checks layer metadata, preview/playback, machine-setting switches, SVG/DXF invariance and malformed imports. No physical laser is operated by these checks.
