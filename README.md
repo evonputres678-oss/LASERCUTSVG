@@ -10,6 +10,14 @@ See [V2 release and deployment](DEPLOYMENT.md) for the new features, testing and
 
 Turn a picture, a typed name (Sureth/Syriac, Arabic, Kurdish, English) or a short idea into an SVG that a laser cutter can use straight away.
 
+## Studio 2.3 highlights
+
+The gallery includes **1,107 editable ready designs**, plus the separate free-shape collection. This release adds 65 original templates for heritage and family gifts, seasonal projects, retail and wedding displays, workshop stationery, and geometric decor. The adjustable tiered display kit generates 2–4 shelves, removable labels and optional branding, for light decorative goods only. The new geometric craft motif library contains 12 independently drawn shapes.
+
+The gallery now validates and retries its size/operation manifest, keeps browsing available when details fail to load, and distinguishes cut-only from engraving/score projects. Every ready template has a metadata record and referenced thumbnail. Scalloped hanging ornaments now use a connected, overlapping neck; the original unholed geometry is unchanged. Selected cards have optional English material and fit notes (see [preparation notes](docs/STUDIO-MORNING-DESIGNS.md)); use actual measured material thickness and test scrap before fabrication.
+
+Software validation verifies editable geometry and SVG/DXF/LightBurn files, not physical cuts, load capacity, material compatibility with a particular machine or actual imports in third-party software.
+
 ## What it makes
 - **Engrave**: black filled areas to burn, with a red cut line around the piece.
 - **Cut out**: the shape itself is cut (letters and parts joined if you raise "Join letters/parts").

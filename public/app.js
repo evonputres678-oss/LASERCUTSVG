@@ -8,7 +8,6 @@ import { TISSUE_STYLES, TISSUE_PATTERNS, TISSUE_THEMES, TISSUE_ANIMALS, tissueBo
 import { CONSTELLATIONS, CONSTELLATION_KEYS, constellationArt } from './core/stars.js';
 import { MATERIALS, toDXF, toGcodePlus, testGrid, focusTest, fitTest, kerfTest, jobStats } from './core/laserjob.js';
 import { copiesResult, splitResult, fitCount } from './core/bedtools.js';
-import { importAny } from './core/importers.js';
 import { checkFileSize, checkImageDimensions, checkSVGImageSize, inspectPictureFile } from './core/image-import.js';
 import { parseSafeSVG } from './core/safe-svg.js';
 import { XORN_STYLES, XORN_SCENES, XORN_TOPS, XMAS_MOTIFS, xornParts } from './core/xmas.js';
@@ -72,13 +71,15 @@ import * as F from './core/frames.js';
 import { MAP_REGIONS, MAP_STYLES, MAP_PLAQUES, MAP_PATTERNS, MAP_HIGHLIGHTS, MAP_CITY_KEYS, mapsParts } from './core/maps.js';
 import { illusionArt } from './core/illusion.js';
 import { GALLERY, FRESH_IDS } from './core/gallery.js';
+import { parseGalleryFacts, galleryFactMatches } from './core/gallery-facts.js';
+import { PREP_NOTES } from './core/gallery-prep.js';
 import { makeZoom } from './core/zoom.js';
 import { requestUsbSerialPort, useWebUsb } from './core/usb-serial.js';
 import { startI18n, english, tr, currentLang } from './core/i18n.js';
 import { inTelegram, startTelegram, sendToTelegram } from './core/telegram.js';
 import { setDriveConfig, driveReady, disconnectDrive, saveToDrive, pickFromDrive } from './core/drive.js';
 // bump when ready-design pictures change, so phones fetch the new ones at once
-const GAL_V = 'v2-1';
+const GAL_V = 'v2-3';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -808,7 +809,13 @@ function labelVals() {
 
 // ---------- picture input ----------
 const fileInput = $('#file'), drop = $('#drop');
-fileInput.onchange = () => fileInput.files[0] && loadFile(fileInput.files[0]);
+fileInput.onchange = () => {
+  const file = fileInput.files[0];
+  // Permit choosing the same path again, for example after repairing a file
+  // which failed to decode. The displayed filename belongs to the preview.
+  fileInput.value = '';
+  if (file) loadFile(file);
+};
 drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
 drop.addEventListener('dragleave', () => drop.classList.remove('over'));
 drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); const f = e.dataTransfer.files[0]; if (f) loadFile(f); });
@@ -821,6 +828,7 @@ window.addEventListener('paste', async e => {
 const VEC_EXT = /\.(dxf|pdf|studio3?|gsp)$/i;
 async function convertVector(file) {
   checkFileSize(file, true);
+  const { importAny } = await import('./core/importers.js');
   const r = await importAny(file.name, await file.arrayBuffer());
   if (r.ok && r.svgText) return { file: new File([r.svgText], file.name.replace(VEC_EXT, '.svg'), { type: 'image/svg+xml' }), notes: r.notes || [] };
   return { message: r.message || 'This file could not be opened.', png: r.previewPng || null };
@@ -1286,8 +1294,11 @@ function histRestore(s) {
 }
 function undo() { if (!hist.past.length) return; hist.future.push(hist.last || snapVals()); histRestore(hist.past.pop()); toast('Undone.'); }
 function redo() { if (!hist.future.length) return; hist.past.push(hist.last || snapVals()); histRestore(hist.future.pop()); toast('Done again.'); }
-$('#panel').addEventListener('input', e => { if (e.target.closest('#lines')) return; lastChangeId = e.target.id || ''; if (e.target.closest('[data-norebuild]')) { persist(); return; } if (e.target.id === 'border' || e.target.id === 'autoThr') refreshVisibility(); changed(); });
-$('#panel').addEventListener('change', e => { if (e.target.closest('#lines')) return; lastChangeId = e.target.id || ''; if (e.target.closest('[data-norebuild]')) { persist(); return; } if (e.target.tagName === 'SELECT' && !e.target.matches('.lfont, .font-list')) fillNames(); refreshVisibility(); changed(); });
+// File input events are also delivered before validation/decoding finishes.
+// Their own handlers rebuild only after accepting the file; do not interrupt
+// the current valid preview or do duplicate work on a failed/slow selection.
+$('#panel').addEventListener('input', e => { if (e.target.type === 'file' || e.target.closest('#lines')) return; lastChangeId = e.target.id || ''; if (e.target.closest('[data-norebuild]')) { persist(); return; } if (e.target.id === 'border' || e.target.id === 'autoThr') refreshVisibility(); changed(); });
+$('#panel').addEventListener('change', e => { if (e.target.type === 'file' || e.target.closest('#lines')) return; lastChangeId = e.target.id || ''; if (e.target.closest('[data-norebuild]')) { persist(); return; } if (e.target.tagName === 'SELECT' && !e.target.matches('.lfont, .font-list')) fillNames(); refreshVisibility(); changed(); });
 
 // ---------- copies on the bed and splitting big designs (applied after the design is made) ----------
 function bedApply(res) {
@@ -2268,7 +2279,10 @@ function rectBand(W, H, inset, width, r) {
   return o + cmdsToD(transformCmds(parsePath(roundRectD(-iw / 2, -ih / 2, iw / 2, ih / 2, Math.max(0.5, r - width))), [1, 0, 0, -1, W / 2, H / 2]));
 }
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-function holeFor(o, cutUnion, cut) { cutUnion.push(circleD(o.hole[0], o.hole[1], 5)); cut.push(circleD(o.hole[0], o.hole[1], 2)); }
+function holeFor(o, cutUnion, cut) {
+  if (o.tabNeck) cutUnion.push(o.tabNeck);
+  cutUnion.push(circleD(o.hole[0], o.hole[1], 5)); cut.push(circleD(o.hole[0], o.hole[1], 2));
+}
 
 // Name and date of birth, with the star sign picked from the date.
 async function birthParts() {
@@ -2555,9 +2569,9 @@ async function projectInput() {
   let parts = [], sizeText = '', extraView = {}, extraSteps = {};
   if (kind === 'ornament') {
     const W = Math.max(30, num('ornW')), o = shapeAny(val('ornShape'), W);
-    const holeD = 4, rim = 3, hole = $('#ornHole').checked;
+    const hole = $('#ornHole').checked;
     const cutUnion = [...o.ds], cut = [];
-    if (hole) { cutUnion.push(circleD(o.hole[0], o.hole[1], holeD / 2 + rim)); cut.push(circleD(o.hole[0], o.hole[1], holeD / 2)); }
+    if (hole) holeFor(o, cutUnion, cut);
     const motif = val('ornMotif'), how = val('ornMotifHow'), hasText = projLines().some(l => l.text.trim());
     let eng = [], cutArt = [];
     if (motif && how === 'cut') {
@@ -2932,18 +2946,36 @@ function applyPreset(set) {
 const galDlg = $('#galDlg');
 let galTab = GALLERY[0].id, galGroup = null;
 // facts of every ready design (size, parts, sheets, what the laser does, seconds, level), made by test/galmeta.mjs
-let GAL_META = null, galFilter = '', galSort = '';
-function loadGalMeta() {
-  if (GAL_META) return;
-  GAL_META = {};
-  fetch(BASE + 'gallery/meta.json?v=' + GAL_V).then(r => r.ok ? r.json() : {}).then(m => { GAL_META = m || {}; if (galDlg.hasAttribute('open')) renderGallery(); shopSoon(); }).catch(() => {});
+let GAL_META = null, galFilter = '', galSort = '', galMetaState = 'idle';
+function refreshGalleryFacts() {
+  if (galDlg.hasAttribute('open')) renderGallery();
+  shopSoon();
 }
+function loadGalMeta(retry = false) {
+  if (GAL_META || galMetaState === 'loading' || (galMetaState === 'failed' && !retry)) return;
+  galMetaState = 'loading';
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15000);
+  fetch(BASE + 'gallery/meta.json?v=' + GAL_V, { signal: controller.signal, ...(retry ? { cache: 'reload' } : {}) })
+    .then(r => { if (!r.ok) throw new Error('Gallery details not available'); return r.json(); })
+    .then(m => { GAL_META = parseGalleryFacts(m); galMetaState = 'ready'; })
+    .catch(() => { galMetaState = 'failed'; })
+    .finally(() => { clearTimeout(timer); refreshGalleryFacts(); });
+}
+function galleryFactsNotice(where) {
+  if (GAL_META) return '';
+  if (galMetaState === 'failed') return '<span>Design details unavailable. You can still browse and customize.</span> <button type="button" class="linkbtn" data-' + where + '-meta-retry>Retry design details</button>';
+  return '<span>Loading design details…</span>';
+}
+function retryGalleryFacts() {
+  loadGalMeta(true);
+  refreshGalleryFacts();
+}
+window.addEventListener('online', () => { if (galMetaState === 'failed') retryGalleryFacts(); });
 const GAL_FILTERS = { quick: 'Quick (under 15 min)', one: 'One piece', parts: 'Pieces that fit together', cut: 'Cut only', eng: 'With engraving', small: 'Small (under 15 cm)', big: 'Big (over 25 cm)' };
 const GAL_SORTS = { '': 'Usual order', quick: 'Quickest first', small: 'Smallest first', easy: 'Easiest first' };
 function galPass(id) {
-  const m = GAL_META?.[id]; if (!galFilter) return true; if (!m) return false;
-  const [w, h, parts, , does, secs] = m, big = Math.max(w, h);
-  return galFilter === 'quick' ? secs < 900 && !does.includes('p') : galFilter === 'one' ? parts === 1 : galFilter === 'parts' ? parts > 1 : galFilter === 'cut' ? !does.includes('e') : galFilter === 'eng' ? does.includes('e') : galFilter === 'small' ? big < 150 : galFilter === 'big' ? big > 250 : true;
+  return !GAL_META || galleryFactMatches(GAL_META[id], galFilter);
 }
 function galOrder(items) {
   if (!galSort || !GAL_META) return items;
@@ -2953,7 +2985,7 @@ function galOrder(items) {
 function metaHtml(id) {
   const m = GAL_META?.[id]; if (!m) return '';
   const [w, h, parts, , does, secs, lv] = m;
-  const t = does.includes('p') ? '<span>Photo engrave</span>' : secs < 60 ? '<span>under a minute</span>' : `<span>${Math.round(secs / 60)} min</span>`;
+  const t = does.includes('p') ? '<span>Photo engrave</span>' : secs < 60 ? '<span title="Estimated time on reference material">under a minute</span>' : `<span title="Estimated time on reference material">≈ ${Math.round(secs / 60)} min</span>`;
   return `<small class="gmeta lv-${lv}"><span>≈ ${(w / 10).toFixed(1)} × ${(h / 10).toFixed(1)} cm</span>${t}<span>Wood 3 mm</span><span>${parts > 1 ? `${parts} parts` : 'One piece'}</span></small>`;
 }
 const GAL_GROUPS = {
@@ -3171,7 +3203,7 @@ function mountShop(root) {
     `<div class="shmain"><div class="shtools"><input type="search" id="shQ" value="${esc(shop.q)}" list="shSug" autocomplete="off" enterkeyhint="search" aria-controls="shGrid" aria-describedby="shCount" placeholder="Search all designs, e.g. cross, tissue, wedding" aria-label="Search all designs">` +
     `<datalist id="shSug"></datalist><select id="shSort" aria-label="Order">${Object.entries(SHOP_SORTS).map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('')}</select></div>` +
     hsWrap('chips galf shf', Object.entries(GAL_FILTERS).map(([k, l]) => `<button type="button" class="chip" data-shf="${k}" aria-pressed="false">${esc(l)}</button>`).join('')) +
-    `<div id="shSummary"></div><p id="shCount" class="shcount" aria-live="polite" tabindex="-1"></p><div id="shGrid" class="shgrid"></div><nav class="shpages" aria-label="Pages" hidden></nav></div></div>`;
+    `<p class="hint" id="shMetaStatus" role="status" hidden></p><div id="shSummary"></div><p id="shCount" class="shcount" aria-live="polite" tabindex="-1"></p><div id="shGrid" class="shgrid"></div><nav class="shpages" aria-label="Pages" hidden></nav></div></div>`;
   shopSuggestionOptions();
   const q = $('#shQ');
   q.addEventListener('compositionstart', () => { shopComposing = true; cancelShopSearch(); });
@@ -3187,7 +3219,8 @@ function mountShop(root) {
   root.addEventListener('click', e => {
     const b = e.target.closest?.('button'); if (!b || !root.contains(b)) return;
     const d = b.dataset;
-    if (d.shcat !== undefined) { setShopQuery(''); shop.cat = d.shcat; renderShowcase(); }
+    if (d.shMetaRetry !== undefined) { focusShopResult(); retryGalleryFacts(); }
+    else if (d.shcat !== undefined) { setShopQuery(''); shop.cat = d.shcat; renderShowcase(); }
     else if (d.shf !== undefined) { commitShopQuery(false); shop.filter = shop.filter === d.shf ? '' : d.shf; shop.page = 1; renderShowcase(); }
     else if (d.shpage !== undefined) {
       if (!commitShopQuery(false)) shop.page = +d.shpage;
@@ -3222,7 +3255,7 @@ function shopCard(x, favs) {
   const on = favs.has(it.id), m = GAL_META?.[it.id], isNew = FRESH_SET.has(it.id) || SHOP_NEW.slice(0, 2).includes(sec.id);
   return `<article class="shcard"><button type="button" class="shpicbtn" data-scid="${esc(it.id)}" aria-label="${esc(it.title)}"><span class="shpic"><img src="${BASE}gallery/${esc(it.pic || it.id)}.png?v=${GAL_V}" alt="" loading="lazy" decoding="async" onerror="this.remove()">` +
     `<em class="shbadge">${isNew ? 'New' : 'Free'}</em>${m ? `<em class="shlv lv-${m[6]}">${m[6] === 'easy' ? 'Easy' : m[6] === 'medium' ? 'Medium' : 'Takes time'}</em>` : ''}</span></button>` +
-    `<div class="shbody"><small class="shsec">${esc(sec.label)}</small><b class="shtitle" id="shTitle-${esc(it.id)}">${esc(it.title)}</b>${metaHtml(it.id)}` +
+    `<div class="shbody"><small class="shsec">${esc(sec.label)}</small><b class="shtitle" id="shTitle-${esc(it.id)}">${esc(it.title)}</b>${metaHtml(it.id)}${PREP_NOTES[it.id] ? `<details class="shprep"><summary>Material and fit notes (English)</summary><p>${esc(PREP_NOTES[it.id])}</p></details>` : ''}` +
     `<div class="shact"><button type="button" class="shopen" data-scid="${esc(it.id)}" aria-describedby="shTitle-${esc(it.id)}">Customize</button><button type="button" class="favbtn${on ? ' on' : ''}" data-shfav="${esc(it.id)}" aria-describedby="shTitle-${esc(it.id)}" aria-pressed="${on}" title="${on ? 'Remove from my favourites' : 'Add to my favourites'}" aria-label="${on ? 'Remove from my favourites' : 'Add to my favourites'}">${on ? '★' : '☆'}</button></div></div></article>`;
 }
 function drawShopCards(grid, items, favs) {
@@ -3271,8 +3304,11 @@ function renderShowcase() {
   updateShopCounts();
   $$('[data-shf]', root).forEach(b => {
     const on = shop.filter === b.dataset.shf;
-    b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on));
+    b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); b.disabled = !GAL_META;
   });
+  const status = $('#shMetaStatus');
+  status.hidden = !!GAL_META; replaceShopHTML(status, galleryFactsNotice('sh'));
+  for (const o of $('#shSort').options) o.disabled = !GAL_META && ['quick', 'small', 'easy'].includes(o.value);
   if ($('#shSort').value !== shop.sort) $('#shSort').value = shop.sort;
   replaceShopHTML($('#shSummary'), shopSummary(SHOP_CATS.concat(SHOP_MINE)));
   setShopText($('#shCount'), total ? `Showing ${from + 1}–${from + shown.length} of ${total} designs` : (shop.cat === 'fav' && !shop.q ? 'No favourites yet. Tap ☆ on any design to keep it here.' : 'No design matches. Try a shorter word or another category.'));
@@ -3376,10 +3412,12 @@ function renderGallery() {
   items = galOrder(items.filter(it => galPass(it.id)));
   const find = mineTab === 'search' ? '' : `<input type="search" id="galFind" value="" aria-label="Search all designs" placeholder="Search all designs, e.g. cross, tissue, wedding">`;
   const bar = `<div class="galbar">${find}` +
-    `<div class="chips galf">${Object.entries(GAL_FILTERS).map(([k, l]) => `<button type="button" class="chip${galFilter === k ? ' on' : ''}" data-gf="${k}" aria-pressed="${galFilter === k}">${esc(l)}</button>`).join('')}</div>` +
-    `<select id="galSort" aria-label="Order">${Object.entries(GAL_SORTS).map(([k, l]) => `<option value="${k}"${galSort === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></div>` +
+    `<div class="chips galf">${Object.entries(GAL_FILTERS).map(([k, l]) => `<button type="button" class="chip${galFilter === k ? ' on' : ''}" data-gf="${k}" aria-pressed="${galFilter === k}"${GAL_META ? '' : ' disabled'}>${esc(l)}</button>`).join('')}</div>` +
+    `<select id="galSort" aria-label="Order">${Object.entries(GAL_SORTS).map(([k, l]) => `<option value="${k}"${galSort === k ? ' selected' : ''}${!GAL_META && k ? ' disabled' : ''}>${esc(l)}</option>`).join('')}</select></div>` +
+    (GAL_META ? '' : '<p class="hint" role="status">' + galleryFactsNotice('gal') + '</p>') +
     (galFilter && items.length < all ? `<p class="hint">Showing ${items.length} of ${all} designs. <button type="button" class="linkbtn" id="galFClear">Show all</button></p>` : '');
   $('#galBody').innerHTML = (mineTab === 'search' ? head + bar : bar + head) + `<div class="tiles gal">${items.map(it => tileHtml(it, favs)).join('')}</div>` + more;
+  { const retry = $('#galBody [data-gal-meta-retry]'); if (retry) retry.onclick = () => { $('#galTabs .gtab.active')?.focus({ preventScroll: true }); retryGalleryFacts(); }; }
   $$('#galBody [data-gf]').forEach(b => b.onclick = () => { galFilter = galFilter === b.dataset.gf ? '' : b.dataset.gf; renderGallery(); });
   { const so = $('#galSort'); if (so) so.onchange = () => { galSort = so.value; renderGallery(); }; }
   { const c = $('#galFClear'); if (c) c.onclick = () => { galFilter = ''; renderGallery(); }; }

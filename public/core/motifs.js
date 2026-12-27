@@ -1,5 +1,6 @@
 import { LIBRARY } from './shapes.js';
 import { MOTIFS2, GROUPS2 } from './motifs2.js';
+import { GEOMETRIC_MOTIFS } from './geo-motifs.js';
 
 // A small library of built-in shapes, drawn in a 100 x 100 box (y down). Overlaps are fine:
 // everything is filled with the non-zero rule and re-traced into clean outlines.
@@ -82,9 +83,9 @@ export const MOTIFS = {
 };
 
 // Groups for the shape lists and the shape gallery.
-export const GROUPS = { faith: 'Faith', places: 'Places and landmarks', ...GROUPS2, celebrate: 'Other celebrations', mine: 'My SVG files' };
+export const GROUPS = { faith: 'Faith', places: 'Places and landmarks', ...GROUPS2, geoart: 'Geometric craft motifs', celebrate: 'Other celebrations', mine: 'My SVG files' };
 const FAITH = ['eastcross', 'cross', 'bethlehem', 'church', 'candle'];
 const XMAS = ['star', 'tree', 'snowflake', 'bell', 'bauble', 'gift'];
 for (const [k, m] of Object.entries(MOTIFS)) m.group = FAITH.includes(k) ? 'faith' : XMAS.includes(k) ? 'christmas' : k === 'crescent' ? 'ramadan' : 'celebrate';
 for (const [k, m] of Object.entries(LIBRARY)) MOTIFS[k] = { label: m.label, group: m.group, d: m.d };
-Object.assign(MOTIFS, MOTIFS2);
+Object.assign(MOTIFS, MOTIFS2, GEOMETRIC_MOTIFS);

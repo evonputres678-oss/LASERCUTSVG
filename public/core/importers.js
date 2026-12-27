@@ -6,7 +6,8 @@
 const MM_PER_PT = 25.4 / 72;
 // Explicit budgets for the browser-side drawing readers. Keep malformed
 // or impractically large files from turning a local import into a frozen tab.
-export const MAX_VECTOR_BYTES = 20 * 1024 * 1024;
+import { MAX_VECTOR_BYTES } from './image-import.js';
+export { MAX_VECTOR_BYTES };
 const MAX_PDF_DECODED = 32 * 1024 * 1024;
 const MAX_POINTS = 500_000;
 const MAX_OPEN_LINES = 20_000;

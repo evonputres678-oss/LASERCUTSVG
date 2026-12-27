@@ -1,8 +1,12 @@
 // Ready designs: each one fills in a ready project. All drawings are the app's own.
 // Words are examples: change them to a name or your own words in any language.
 // Each item: { id, title, set: { element id: value } }. Pictures: gallery/<id>.png (made by test/gallery.mjs).
+import { PATTERN_WAVE_FIFTH } from './gallery-wave-patterns-fifth.js';
+import { RISER_ITEMS } from './gallery-riser.js';
 import { GEOMETRY_ITEMS } from './gallery-geometry.js';
 import { CABLE_ITEMS } from './gallery-cable.js';
+import { WAVE_A_MORNING } from './gallery-wave-a-morning.js';
+import { WAVE_B_NEXT } from './gallery-wave-b-next.js';
 import { WAVE_A_NEXT } from './gallery-wave-a-next.js';
 import { PATTERN_WAVE_NEXT } from './gallery-wave-patterns-next.js';
 import { WAVE_A } from './gallery-wave-a.js';
@@ -1145,14 +1149,14 @@ const STUDIO = [
   ['lamps', 'la-tree', 'nx2-lamp-spring', 'Flower silhouette acrylic night-light', { lampShape: 'oval', lampMotif: 'tulip', lampStyle: 'outline', lampLines: 1, lampW: 145, lampH: 175, projText1: 'Bloom', projFont1: 'greatvibes' }],
   ['flat3d', 'sk-hex-bowl', 'nx2-trinket-bowl', 'Layered flower-shaped trinket bowl', { stShape: 'flower', stProfile: 'bowl', stSize: 130, stLayers: 9, stWall: 10 }],
 ];
-GALLERY.find(s => s.id === 'workshop').items.push(...GEOMETRY_ITEMS, ...CABLE_ITEMS);
+GALLERY.find(s => s.id === 'workshop').items.push(...GEOMETRY_ITEMS, ...CABLE_ITEMS, ...RISER_ITEMS);
 const galleryById = new Map(GALLERY.flatMap(section => section.items.map(item => [item.id, item])));
 for (const [sid, base, id, title, overrides] of STUDIO) {
   const sec = GALLERY.find(s => s.id === sid), b = galleryById.get(base);
   if (sec && b) sec.items.push({ id, title, set: { ...b.set, ...overrides } });
 }
 // Build each new preset from a known original generator, then verify it is present.
-const recentRows = [...WAVE_A, ...WAVE_B, ...PATTERN_WAVE, ...WAVE_A_NEXT, ...PATTERN_WAVE_NEXT];
+const recentRows = [...WAVE_A, ...WAVE_B, ...PATTERN_WAVE, ...WAVE_A_NEXT, ...PATTERN_WAVE_NEXT, ...WAVE_A_MORNING, ...WAVE_B_NEXT, ...PATTERN_WAVE_FIFTH];
 const bases = new Map(GALLERY.flatMap(section => section.items.map(item => [item.id, item])));
 for (const [sid, base, id, title, overrides] of recentRows) {
   const section = GALLERY.find(s => s.id === sid), b = bases.get(base);
@@ -1171,5 +1175,6 @@ function interleave(groups) {
 }
 export const NEXT_COLLECTION_IDS = interleave([CABLE_ITEMS.map(x=>x.id), WAVE_A_NEXT.map(s=>s[2]), PATTERN_WAVE_NEXT.map(s=>s[2])]);
 export const NEW_COLLECTION_IDS = [...NEXT_COLLECTION_IDS, ...interleave(collections)];
-export const STUDIO_IDS = [...NEW_COLLECTION_IDS, ...STUDIO.map(s => s[2])];
+export const MORNING_COLLECTION_IDS = interleave([RISER_ITEMS.map(x=>x.id), WAVE_A_MORNING.map(s=>s[2]), WAVE_B_NEXT.map(s=>s[2]), PATTERN_WAVE_FIFTH.map(s=>s[2])]);
+export const STUDIO_IDS = [...MORNING_COLLECTION_IDS, ...NEW_COLLECTION_IDS, ...STUDIO.map(s => s[2])];
 export const FRESH_IDS = [...STUDIO_IDS, ...FRESH.map(f => f[2])];

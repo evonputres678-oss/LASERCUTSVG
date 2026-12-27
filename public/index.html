@@ -1306,21 +1306,22 @@ Sister</textarea>
 
         <div data-proj="workshop">
           <label>Make <select id="wkKind"></select></label>
-          <label data-wk="tokens trophy pantry pegdisplay labelrail cablekit">Style <select id="wkShape"></select></label>
-          <label data-wk="guestbook earrings tokens wine trophy wreath bowtie pegdisplay labelrail cablekit"><span data-wk="guestbook">Names on the front (empty: none)</span><span data-wk="earrings">Name at the top (empty: none)</span><span data-wk="tokens">Words on each token (empty: none)</span><span data-wk="wine">Name on the holder (empty: none)</span><span data-wk="trophy">Title</span><span data-wk="wreath">Name on the banner (empty: none)</span><span data-wk="bowtie">Initials</span><span data-wk="pegdisplay">Panel heading (empty: none)</span><span data-wk="labelrail">Holder title (empty: none)</span><span data-wk="cablekit">Comb heading (empty: none)</span>
+          <label data-wk="tokens trophy pantry pegdisplay labelrail cablekit tierdisplay">Style <select id="wkShape"></select></label>
+          <label data-wk="guestbook earrings tokens wine trophy wreath bowtie pegdisplay labelrail cablekit tierdisplay"><span data-wk="guestbook">Names on the front (empty: none)</span><span data-wk="earrings">Name at the top (empty: none)</span><span data-wk="tokens">Words on each token (empty: none)</span><span data-wk="wine">Name on the holder (empty: none)</span><span data-wk="trophy">Title</span><span data-wk="wreath">Name on the banner (empty: none)</span><span data-wk="bowtie">Initials</span><span data-wk="pegdisplay">Panel heading (empty: none)</span><span data-wk="labelrail">Holder title (empty: none)</span><span data-wk="cablekit">Comb heading (empty: none)</span><span data-wk="tierdisplay">Top brand sign (empty: none)</span>
             <input type="text" id="wkLine1" dir="auto"></label>
-          <label data-wk="guestbook wine trophy pegdisplay labelrail cablekit"><span data-wk="guestbook">Small line under it (empty: none)</span><span data-wk="wine">Second line (empty: none)</span><span data-wk="trophy">Name</span><span data-wk="pegdisplay">Panel subtitle (empty: none)</span><span data-wk="labelrail">Small line on each insert (empty: none)</span><span data-wk="cablekit">Small line on each tag (empty: none)</span>
+          <label data-wk="guestbook wine trophy pegdisplay labelrail cablekit tierdisplay"><span data-wk="guestbook">Small line under it (empty: none)</span><span data-wk="wine">Second line (empty: none)</span><span data-wk="trophy">Name</span><span data-wk="pegdisplay">Panel subtitle (empty: none)</span><span data-wk="labelrail">Small line on each insert (empty: none)</span><span data-wk="cablekit">Small line on each tag (empty: none)</span><span data-wk="tierdisplay">Small line on brand sign (empty: none)</span>
             <input type="text" id="wkLine2" dir="auto"></label>
-          <label data-wk="picks pantry trophy labelrail cablekit"><span data-wk="picks">One word or name for each pick, with commas between them</span><span data-wk="pantry">One word for each label, with commas between them</span><span data-wk="trophy">Year or small line (empty: none)</span><span data-wk="labelrail">One name per insert, separated by commas or new lines</span><span data-wk="cablekit">Cable names, separated by commas or new lines</span>
+          <label data-wk="picks pantry trophy labelrail cablekit tierdisplay"><span data-wk="picks">One word or name for each pick, with commas between them</span><span data-wk="pantry">One word for each label, with commas between them</span><span data-wk="trophy">Year or small line (empty: none)</span><span data-wk="labelrail">One name per insert, separated by commas or new lines</span><span data-wk="cablekit">Cable names, separated by commas or new lines</span><span data-wk="tierdisplay">Shelf labels, separated by commas or new lines</span>
             <textarea id="wkList" rows="3" dir="auto"></textarea></label>
-          <label data-wk="guestbook tokens wreath pegdisplay labelrail cablekit"><span id="wkCountLab">How many</span> <input type="number" id="wkCount" min="0" max="80" value="30"></label>
+          <label data-wk="guestbook tokens wreath pegdisplay labelrail cablekit tierdisplay"><span id="wkCountLab">How many</span> <input type="number" id="wkCount" min="0" max="80" value="30"></label>
           <label><span id="wkSizeLab">Size (mm)</span> <input type="number" id="wkSize" min="24" max="390" value="260"></label>
           <div class="grid2">
             <label>Font <select id="wkFont" class="font-list"></select></label>
-            <label data-wk="guestbook wine trophy pegdisplay labelrail cablekit">Second font <select id="wkFont2" class="font-list"></select></label>
+            <label data-wk="guestbook wine trophy pegdisplay labelrail cablekit tierdisplay">Second font <select id="wkFont2" class="font-list"></select></label>
           </div>
           <p class="hint" data-wk="pegdisplay labelrail">Measure your sheet thickness and kerf under Material and fit. These designs calculate the slots automatically from those measurements.</p>
           <p class="hint" data-wk="cablekit">For loose low-voltage data leads only. Measure the largest cable jacket diameter and leave slack. Use soft ties on the tags; never clamp a cable.</p>
+          <p class="hint" data-wk="tierdisplay">Choose your display width and levels. Place only lightweight crafts on a flat stable surface. Test slot fit using measured material thickness and kerf.</p>
           <p class="hint">Our own designs, made in the app, from idea lists on laser blogs (no file or picture copied). Leave a line empty and it is left out.</p>
         </div>
 
@@ -2368,9 +2369,10 @@ Alqosh</textarea>
 </template>
 
 <div id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
-<script type="module" src="app.js"></script>
-<script type="module" src="ui.js"></script>
+<!-- Layout preferences and navigation do not need the design engine. -->
 <script type="module" src="dashboard.js"></script>
+<script type="module" src="ui.js"></script>
+<script type="module" src="app.js"></script>
 <button type="button" class="undofab" id="undoFab" hidden title="Undo the last change">↶ Undo</button>
 </body>
 </html>

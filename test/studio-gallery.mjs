@@ -8,6 +8,8 @@ import assert from 'node:assert/strict';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { GALLERY, STUDIO_IDS, FRESH_IDS } from '../public/core/gallery.js';
+import { parseGalleryFacts, validGalleryFact, galleryFactMatches } from '../public/core/gallery-facts.js';
+import { PREP_NOTES } from '../public/core/gallery-prep.js';
 
 const pub = fileURLToPath(new URL('../public/', import.meta.url));
 const all = GALLERY.flatMap(sec => sec.items.map(it => ({ sec, it })));
@@ -24,6 +26,23 @@ for (const { it } of newItems) {
 
 if (!process.argv.includes('--render')) {
   const meta = JSON.parse(await readFile(pub + 'gallery/meta.json', 'utf8'));
+  assert.equal(Object.keys(meta).length, all.length, 'each ready design has exactly one fact record');
+  for (const [id, note] of Object.entries(PREP_NOTES)) assert.ok(meta[id] && typeof note === 'string' && note.trim(), 'valid preparation note: '+id);
+  assert.equal(Object.keys(parseGalleryFacts(meta)).length, all.length, 'every fact record is valid');
+  for (const {it} of all) {
+    assert.ok(validGalleryFact(meta[it.id]), it.id + ': missing or invalid gallery facts');
+    const image = await readFile(pub + 'gallery/' + (it.pic || it.id) + '.png');
+    assert.equal(image.subarray(0,8).toString('hex'), '89504e470d0a1a0a', it.id + ': valid referenced thumbnail');
+    assert.ok(image.readUInt32BE(16) > 0 && image.readUInt32BE(20) > 0, it.id + ': thumbnail dimensions');
+  }
+  assert.throws(() => parseGalleryFacts({}));
+  assert.throws(() => parseGalleryFacts('not an object'));
+  assert.throws(() => parseGalleryFacts({bad:[10,10,1,1,'c',10,'unexpected']}), /Empty/);
+  for (const ops of ['c','cs','ce','p','e','cp','s']) {
+    const m = [100,100,1,1,ops,30,'easy'];
+    assert.equal(galleryFactMatches(m, 'cut'), ops === 'c');
+    assert.equal(galleryFactMatches(m, 'eng'), /[ep]/.test(ops));
+  }
   for (const { it } of newItems) {
     const m = meta[it.id];
     assert.ok(m && m.length === 7, it.id + ': job metadata required');

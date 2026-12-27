@@ -5,16 +5,20 @@
 import assert from 'node:assert/strict';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
-import { GALLERY, NEW_COLLECTION_IDS, NEXT_COLLECTION_IDS, STUDIO_IDS, FRESH_IDS } from '../public/core/gallery.js';
+import { GALLERY, NEW_COLLECTION_IDS, NEXT_COLLECTION_IDS, MORNING_COLLECTION_IDS, STUDIO_IDS, FRESH_IDS } from '../public/core/gallery.js';
 import { WAVE_A } from '../public/core/gallery-wave-a.js';
 import { WAVE_B } from '../public/core/gallery-wave-b.js';
 import { PATTERN_WAVE } from '../public/core/gallery-wave-patterns.js';
+import { PATTERN_WAVE_FIFTH } from '../public/core/gallery-wave-patterns-fifth.js';
+import { RISER_ITEMS } from '../public/core/gallery-riser.js';
 import { GEOMETRY_ITEMS } from '../public/core/gallery-geometry.js';
+import { WAVE_A_MORNING } from '../public/core/gallery-wave-a-morning.js';
+import { WAVE_B_NEXT } from '../public/core/gallery-wave-b-next.js';
 import { WAVE_A_NEXT } from '../public/core/gallery-wave-a-next.js';
 import { PATTERN_WAVE_NEXT } from '../public/core/gallery-wave-patterns-next.js';
 import { CABLE_ITEMS } from '../public/core/gallery-cable.js';
-const overridesById = new Map([...WAVE_A,...WAVE_B,...PATTERN_WAVE,...WAVE_A_NEXT,...PATTERN_WAVE_NEXT].map(row => [row[2],row[4]]));
-for(const item of [...GEOMETRY_ITEMS,...CABLE_ITEMS]) overridesById.set(item.id,item.set);
+const overridesById = new Map([...WAVE_A,...WAVE_B,...PATTERN_WAVE,...WAVE_A_NEXT,...PATTERN_WAVE_NEXT,...WAVE_A_MORNING,...WAVE_B_NEXT,...PATTERN_WAVE_FIFTH].map(row => [row[2],row[4]]));
+for(const item of [...GEOMETRY_ITEMS,...CABLE_ITEMS,...RISER_ITEMS]) overridesById.set(item.id,item.set);
 
 const pub = fileURLToPath(new URL('../public/', import.meta.url));
 const all = GALLERY.flatMap(sec => sec.items.map(it => ({ sec, it })));
@@ -93,7 +97,14 @@ await ready();
 $('#viewSeg button[data-view="final"]').click();
 const meta = {}, warnings = {};
 let sheetTotal=0, exportTotal=0;
-const selected = newItems.filter(({it}) => (process.env.WAVE === 'next' ? NEXT_COLLECTION_IDS : NEW_COLLECTION_IDS).includes(it.id)).filter((_, i) => i % shards === shard);
+// An explicit list lets us re-audit older presets or future waves through the
+// same real editor/export path. Reject typos instead of silently testing nothing.
+const auditIds = process.env.AUDIT_IDS?.split(',').map(v => v.trim()).filter(Boolean);
+if (auditIds) for (const id of auditIds) assert.ok(all.some(({it}) => it.id === id), 'unknown audit preset '+id);
+const selected = (auditIds
+  ? all.filter(({it}) => auditIds.includes(it.id))
+  : newItems.filter(({it}) => (process.env.WAVE === 'morning' ? MORNING_COLLECTION_IDS : process.env.WAVE === 'next' ? NEXT_COLLECTION_IDS : NEW_COLLECTION_IDS).includes(it.id))
+).filter((_, i) => i % shards === shard);
 for (const { sec, it } of selected) {
   $('#openGallery').click();
   await delay(10);
@@ -103,7 +114,7 @@ for (const { sec, it } of selected) {
   assert.ok(card, 'missing gallery card: ' + it.id); card.click();
   await ready();
   assert.equal($('#project').value, it.set.project, it.id + ': incorrect project');
-  for(const [id,value] of Object.entries(overridesById.get(it.id))) {
+  for(const [id,value] of Object.entries(overridesById.get(it.id) || {})) {
     const field = w.document.getElementById(id);
     assert.ok(field,it.id+': unmapped editor field '+id);
     const got = field.type === 'checkbox' ? field.checked : field.value;

@@ -1265,3 +1265,8 @@ html[data-dashboard-mode=workshop] .startbar { margin-block-start: 20px; }
 .shpages[hidden] { display: none; }
 #shCount { scroll-margin-block-start: calc(var(--dashboard-bar) + 12px); }
 #shCount:focus-visible { outline-offset: 3px; }
+
+/* Optional original-template preparation guidance, collapsed to keep browsing compact. */
+.shprep { margin-top: 4px; font-size: .78rem; line-height: 1.4; color: var(--ink); overflow-wrap: anywhere; }
+.shprep summary { cursor: pointer; font-weight: 600; color: var(--accent-dark); padding-block: 3px; }
+.shprep p { margin: 4px 0 0; }

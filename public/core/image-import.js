@@ -1,6 +1,7 @@
 // Browser-side preflight for user-selected local pictures and drawing files.
 // Vector conversion and native image decoding happen only after size checks.
-import { MAX_VECTOR_BYTES } from './importers.js';
+// Keep the preflight budget lightweight so the drawing readers remain lazy.
+export const MAX_VECTOR_BYTES = 20 * 1024 * 1024;
 
 export const MAX_IMAGE_BYTES = 32 * 1024 * 1024;
 const MAX_IMAGE_PIXELS = 64_000_000;

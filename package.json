@@ -1,6 +1,6 @@
 {
   "name": "lasercutsvg",
-  "version": "2.2.1",
+  "version": "2.3.0",
   "private": true,
   "type": "module",
   "description": "Turn a picture, a name or an idea into an SVG ready for laser cutting and engraving.",
@@ -16,7 +16,7 @@
     "test:compatibility": "node test/export-compatibility.mjs && node test/stack-guides.mjs",
     "test:bundle": "node test/project-bundle.mjs",
     "test:i18n": "node test/i18n-overlay.mjs",
-    "test:projects": "node test/geometry-wave.mjs && node test/cable-wave.mjs",
+    "test:projects": "node test/geometry-wave.mjs && node test/cable-wave.mjs && node test/riser-wave.mjs && node test/geo-motifs.mjs && node test/scallop-hang.mjs",
     "test:release": "npm run test:studio && npm run test:dashboard && npm run test:preview && npm run test:compatibility && npm run test:bundle && npm run test:i18n && npm run test:projects && npm run test:deployment && npm run test:import",
     "test:import": "node test/import-robustness.mjs"
   },

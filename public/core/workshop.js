@@ -11,6 +11,7 @@
 //  pantry:    pantry jar labels, one for each word
 // workshopParts() returns raw project parts for finishProject() in core/projects.js.
 import { pegDisplayParts, labelRailParts } from './craft-display.js';
+import { tierDisplayParts } from './tier-display.js';
 import { cableOrganizerParts } from './cable-organizer.js';
 import { X6_HELP } from './xmas6.js';
 const { poly, circ, rect, rrect, band, ell, starPts, words, holeBand, f1, clamp } = X6_HELP;
@@ -19,13 +20,14 @@ const TAU = Math.PI * 2;
 export const WK_KINDS = {
   guestbook: 'Heart guest book box', earrings: 'Earring stand', tokens: 'Egg hunt tokens', picks: 'Guitar picks with names',
   wine: 'Wine bottle and glasses holder', trophy: 'Trophy plaque on a stand', wreath: 'Paper-cut heart wreath', bowtie: 'Bow tie with initials', pantry: 'Pantry jar labels',
-  pegdisplay: 'Modular pegboard display', labelrail: 'Reusable slide-in label holder', cablekit: 'Cable comb and soft-tie tag kit',
+  pegdisplay: 'Modular pegboard display', labelrail: 'Reusable slide-in label holder', cablekit: 'Cable comb and soft-tie tag kit', tierdisplay: 'Modular tiered market display',
 };
 export const WK_SHAPES = {
   tokens: { round: 'Round coin', egg: 'Egg shape' },
   trophy: { shield: 'Shield', star: 'Star', round: 'Round' },
   pegdisplay: { pegdesk: 'Desktop pegboard on slotted base', pegwall: 'Wall pegboard with mounting holes' },
   labelrail: { raildesk: 'Countertop holder on slotted base', railwall: 'Wall holder with mounting holes' },
+  tierdisplay: { risercards: 'Card and stationery shelves', risergoods: 'Deep shelves for small goods', risermini: 'Compact miniature display' },
   cablekit: { cabledesk: 'Desktop comb and tags', cablewall: 'Wall comb and tags', cabletags: 'Soft-tie tags only' },
   pantry: { plain: 'Plain label to glue on', tag: 'Tag with a hole for twine', oval: 'Oval label' },
 };
@@ -40,11 +42,12 @@ export const WK_WORDS = {
   bowtie: { line1: 'SA', line2: '', list: '', count: 0, size: 110 },
   pegdisplay: { line1: 'Maker Market', line2: 'Handmade accessories', list: '', count: 9, size: 210 },
   labelrail: { line1: 'Today', line2: '', list: 'Coffee, Tea, Cocoa', count: 1, size: 110 },
+  tierdisplay: { line1: 'Maker Market', line2: 'Handmade with care', list: 'New arrivals, Favorites, Gifts', count: 3, size: 215 },
   cablekit: { line1: 'Cable station', line2: '', list: 'USB-C, Audio, Camera, Printer, Tablet', count: 5, size: 6 },
   pantry: { line1: '', line2: '', list: 'Sugar, Rice, Tea, Coffee, Flour, Salt', count: 0, size: 90 },
 };
-export const WK_SIZE = { guestbook: ['width', 180, 380], earrings: ['width', 100, 250], tokens: ['token width', 25, 70], picks: ['pick width', 24, 40], wine: ['length', 240, 390], trophy: ['height', 100, 260], wreath: ['width', 160, 380], bowtie: ['width', 80, 150], pantry: ['label width', 50, 160], pegdisplay: ['panel width', 140, 300], labelrail: ['insert width', 75, 160], cablekit: ['largest cable diameter', 3, 12] };
-export const WK_COUNT = { guestbook: ['Small hearts to sign', 0, 80], tokens: ['How many tokens', 1, 40], wreath: ['How many hearts', 10, 24], pegdisplay: ['Removable pegs', 0, 24], labelrail: ['Holder sets', 1, 6], cablekit: ['Cable positions (and matching tags)', 3, 8] };
+export const WK_SIZE = { guestbook: ['width', 180, 380], earrings: ['width', 100, 250], tokens: ['token width', 25, 70], picks: ['pick width', 24, 40], wine: ['length', 240, 390], trophy: ['height', 100, 260], wreath: ['width', 160, 380], bowtie: ['width', 80, 150], pantry: ['label width', 50, 160], pegdisplay: ['panel width', 140, 300], labelrail: ['insert width', 75, 160], cablekit: ['largest cable diameter', 3, 12], tierdisplay: ['display width', 140, 300] };
+export const WK_COUNT = { guestbook: ['Small hearts to sign', 0, 80], tokens: ['How many tokens', 1, 40], wreath: ['How many hearts', 10, 24], pegdisplay: ['Removable pegs', 0, 24], labelrail: ['Holder sets', 1, 6], cablekit: ['Cable positions (and matching tags)', 3, 8], tierdisplay: ['Shelf levels', 2, 4] };
 
 const parseList = s => String(s || '').split(/[\n,،]+/).map(x => x.trim()).filter(Boolean);
 // a heart, w wide, its top at y0: the classic heart curve, sampled
@@ -70,6 +73,7 @@ function zigzag(x0, x1, y, h, n, w) { const o = []; for (let i = 0; i < n; i++) 
 export async function workshopParts(opts = {}, ctx = {}) {
   if (opts.kind === 'pegdisplay') return pegDisplayParts(opts, ctx);
   if (opts.kind === 'labelrail') return labelRailParts(opts, ctx);
+  if (opts.kind === 'tierdisplay') return tierDisplayParts(opts, ctx);
   if (opts.kind === 'cablekit') return cableOrganizerParts(opts, ctx);
   const kind = WK_KINDS[opts.kind] ? opts.kind : 'guestbook';
   const t = clamp(+opts.t || 3, 1.5, 8), kerf = opts.kerf ?? 0.1, notes = [], warnings = [];

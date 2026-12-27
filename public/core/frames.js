@@ -182,7 +182,11 @@ export function moreOrnament(kind, W) {
     case 'cloud': { const H = W * 0.68; return { ds: fitShape('cloud', 0, 0, W, H), w: W, h: H, safe: box(W / 2, H * 0.66, W * 0.38, H * 0.24), hole: [W * 0.42, 0], tab: true }; }
     case 'scalloped': { const r = W / 2, ds = [circleD(r, r, r * 0.86)];
       for (let k = 0; k < 18; k++) { const a = k * Math.PI / 9; ds.push(circleD(r + r * 0.84 * Math.cos(a), r + r * 0.84 * Math.sin(a), r * 0.16)); }
-      return { ds, w: W, h: W, safe: box(r, r, r * 0.6, r * 0.5), hole: [r, 0], tab: true }; }
+      // The top of an even scallop series can lie between two lobes.
+      // When hanging, connect the tab to the central disc with an overlapping
+      // neck; without hanging the original silhouette remains unchanged.
+      const tabNeck = roundRectD(r - 3, 0, r + 3, Math.max(8, r * 0.14 + 3), 1);
+      return { ds, w: W, h: W, safe: box(r, r, r * 0.6, r * 0.5), hole: [r, 0], tab: true, tabNeck }; }
   }
   return null;
 }

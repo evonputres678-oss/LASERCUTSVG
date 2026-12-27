@@ -8,6 +8,12 @@
   Cache-Control: public, max-age=31536000, immutable
 /svgimport-*
   Cache-Control: public, max-age=31536000, immutable
+/importers-*
+  Cache-Control: public, max-age=31536000, immutable
+/project-bundle-*
+  Cache-Control: public, max-age=31536000, immutable
+/playjob-*
+  Cache-Control: public, max-age=31536000, immutable
 /fonts/*
   Cache-Control: public, max-age=2592000
 /vendor/*

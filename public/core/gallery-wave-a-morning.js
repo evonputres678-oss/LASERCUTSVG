@@ -1,0 +1,23 @@
+// Original editable heritage, seasonal and learning presets built with existing generators.
+export const WAVE_A_MORNING = [
+ ['ramadan','bx-money','wa5-eid-gift-bank','Arabic Eid gift savings box',{boxL:112,boxW:86,boxH:74,boxMotif:'crescent',projText1:'عيدية',projText2:'عيد مبارك',projFont1:'naskh',projFont2:'naskh'}],
+ ['ramadan','ra-coffee','wa5-dallah-gift-ornaments','Arabic coffee-pot gift ornaments',{ornShape:'arch',ornCount:3,ornW:90,ornMotifHow:'engrave',projText1:'قهوة العيد',projText2:'',projFont1:'naskh'}],
+ ['ramadan','sn-ramadan','wa5-eid-napkin-holder','Arabic Eid tabletop napkin holder',{standW:145,standH:105,standGap:38,standWords:'عيد مبارك',standFont:'naskh'}],
+ ['ramadan','mk-night-mosque','wa5-mosque-led-panel','Small mosque LED tea-light panel',{mkLine1:'رمضان كريم',mkLine2:'',mkSize:105,mkFont:'naskh',mkFont2:'naskh'}],
+ ['ramadan','mk-tiered','wa5-eid-serving-display','Two-tier Eid gift display',{mkLine1:'عيد مبارك',mkLine2:'',mkSize:160,mkTiers:'2',mkDowel:8,mkFont:'naskh'}],
+ ['ramadan','tg2-sleeve','wa5-eid-gift-pocket','Arch-shaped Eid card pocket',{tg2Names:'عيد مبارك',tg2Line:'لكم مني المحبة',tg2Frame:'arch',tg2Size:118,tg2Font:'naskh',tg2Font2:'naskh'}],
+ ['jewelry','jw-eid','wa5-eid-earring-case','Slim crescent jewelry gift case',{jewL:95,jewW:66,jewH:32,jewDiv:0,jewSides:'engrave',jewSideMotif:'islamicstar',projText1:'كل عام وأنتم بخير',projFont1:'naskh'}],
+ ['homeg','hk-board-round','wa5-kurdi-home-board','Round Kurdish welcome serving-board design',{hkSize:220,hkLine1:'Bi xêr hatin',hkLine2:'Malbata me',hkFont:'cinzel',hkFont2:'poppins'}],
+ ['homeg','hk-plants-leaf','wa5-ar-herb-markers','Arabic oval-topped herb garden markers',{hkList:'نعناع, حبق, زعتر, بقدونس, إكليل الجبل',hkSize:68,hkFont:'naskh'}],
+ ['homeg','hk-door','wa5-sureth-door-hanger','Sureth peace door hanger',{hkLine1:'ܫܠܡܐ',hkLine2:'Peace',hkSize:110,hkFont:'syrEB',hkFont2:'cinzel'}],
+ ['frames','fr-newroz','wa5-newroz-family-frame','Tall sun-framed Newroz family portrait',{frameOrient:'portrait',framePhoto:'10x15',frameBorder:24,frameHow:'engrave',framePlace:'corners',projText1:'Newroz pîroz be',projText2:'2027',projFont1:'poppins',projFont2:'cinzel'}],
+ ['keychains','kc-letter-one','wa5-kurdi-initial-charm','Kurdish letter-profile bag charm',{keyNames:'Ş Şîlan',keyW:62,keyLetterFont:'poppins',keyFont:'poppins',keyMotif:''}],
+ ['school','wk-trophy-star','wa5-school-reading-award','Arabic star reading achievement trophy',{wkSize:132,wkLine1:'قارئ متميز',wkLine2:'مريم',wkList:'2027',wkFont:'naskh',wkFont2:'naskh'}],
+ ['school','rl-rocket','wa5-science-rocket-ruler','Arabic rocket science ruler, 15 cm',{rlName:'عمر',rlLen:'15',rlLayers:'one',rlW:37,rlHearts:false,rlFont:'naskh'}],
+ ['school','gm-maze-engrave','wa5-school-maze-board','Arabic one-board classroom maze',{gmLine1:'تحدي المتاهة',gmLine2:'ابدأ',gmSize:148,gmCells:12,gmSeed:19,gmFont:'naskh',gmFont2:'naskh'}],
+ ['office','of-bookends-leaf','wa5-sureth-bookends','Sureth engraved botanical bookends',{ofLine1:'ܫܠܡܐ',ofLine2:'',ofDeco:'eleaf',ofSize:118,ofFont:'syrEB',ofFont2:'cinzel'}],
+ ['qr','qr-card','wa5-market-qr-business-card','Arabic handmade business QR card',{qrWhat:'text',qrText:'https://example.com/shop',qrTop:'صنع يدوياً',qrBottom:'تصفح منتجاتنا',qrQuiet:4,qrLevel:'Q',qrFont:'naskh'}],
+ ['workshop','wk-pantry-tag','wa5-ar-kitchen-pantry-labels','Arabic pantry jar label tags',{wkList:'عدس, برغل, أرز, حمص, تمر, شاي',wkSize:70,wkFont:'naskh'}],
+ ['office','of-cards-flower','wa5-ar-homebusiness-display','Arabic floral home-business card display',{ofLine1:'صنع بحب',ofLine2:'',ofSize:105,ofFont:'naskh',ofDeco:'eflower'}],
+ ['boxes','bx-ringheart','wa5-family-heart-ringbox','Small heart-shaped Arabic ring gift box',{boxL:85,boxW:85,boxH:34,boxMotif:'heart',projText1:'محبة',projText2:'',projFont1:'naskh'}],
+];
