@@ -131,9 +131,13 @@ const state = {
 
 // ---------- persistence ----------
 // Nothing personal stays on the device after the app or page is closed: everything is kept in
-// sessionStorage (gone when the tab or app closes), and anything an older version left in
-// localStorage is wiped at start.
-try { localStorage.clear(); } catch { /* blocked: nothing kept there anyway */ }
+// sessionStorage (gone when the tab or app closes). Wipe any data an older
+// version left in localStorage; preserve only the non-personal dashboard layout.
+try {
+  const dashboardMode = localStorage.getItem('laser-dashboard-mode');
+  localStorage.clear();
+  if (dashboardMode === 'gallery' || dashboardMode === 'workshop') localStorage.setItem('laser-dashboard-mode', dashboardMode);
+} catch { /* blocked: nothing kept there anyway */ }
 const store = {
   getItem(k) { try { return sessionStorage.getItem(k); } catch { return null; } },
   setItem(k, v) { sessionStorage.setItem(k, v); },
