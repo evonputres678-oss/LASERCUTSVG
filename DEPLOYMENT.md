@@ -5,7 +5,7 @@ This is a **separate website** for the new repository. The existing site and its
 ## Included improvements
 
 - 895 ready-design presets (50 new), editable with the original vector generators; all new designs have a preview thumbnail, dimensions and production metadata.
-- A dedicated dashboard with Create, Designs, Editor and Preview navigation; improved desktop/tablet/mobile layouts.
+- A dedicated dashboard with Create, Designs, Editor and Preview navigation; improved desktop/tablet/mobile layouts. Switch between Gallery mode (default) and Workshop mode without losing edits. The layout preference is remembered in your browser.
 - A diverse Featured category, a New category prioritizing recent designs, and all matches paginated for home search.
 - Cached category and multilingual search indexes; the 1.2 MB free shape pack loads only when a visitor actually selects a category or search that needs it.
 - On design changes, stale results are not displayed as current and downloads wait for the correct design. Existing full-quality rendering and file formats are kept.
@@ -23,6 +23,7 @@ This is a **separate website** for the new repository. The existing site and its
 - `npm test` — original geometry tests (Python 3 and Pillow are required for sample images).
 - `node test/studio-gallery.mjs` — 50 new presets, metadata and preview thumbnails.
 - `npm install` then `npm run test:preview` — exercises the real editor and a delayed worker, makes sure stale export is blocked, verifies SVG download and lazy free shapes.
+- `npm run test:dashboard` — checks both dashboard arrangements, persistence, live editor state, accessible navigation and unavailable browser storage.
 - `node test/standalone-deploy.mjs` — verifies the new Cloudflare origin is served rather than redirected to the old domain.
 - `sh build.sh` — production build, no deployment or credentials necessary.
 

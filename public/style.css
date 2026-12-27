@@ -932,7 +932,7 @@ details.more-dl .menu { min-width: 280px; }
 }
 .dashboard-skip:focus { transform: translateY(0); }
 .dashboard-nav {
-  position: sticky; inset-block-start: 0; z-index: 25; min-height: var(--dashboard-bar);
+  position: sticky; inset-block-start: 0; z-index: 25; min-height: 56px;
   background: #fff; border-block-end: 1px solid var(--line);
   box-shadow: 0 2px 7px rgba(23,38,55,.05);
 }
@@ -1232,3 +1232,31 @@ html[data-dashboard-section=create] .undofab, html[data-dashboard-section=design
 .toolbar .dlsize { white-space: normal; max-width: 100%; overflow-wrap: anywhere; }
 .zoomhint { max-width: calc(100% - 20px); white-space: normal; }
 .setline span { white-space: normal; }
+
+/* Persistent dashboard view switch. Keep route and keyboard order aligned. */
+.dash-mode {
+  display: flex; align-items: center; justify-content: center;
+  gap: 3px; margin-inline-start: auto; align-self: center;
+  padding: 4px; border: 1px solid var(--line); border-radius: 10px;
+  background: #f3f5f7;
+}
+.dash-mode[hidden] { display: none; }
+.dash-mode button {
+  min-height: 38px; padding: 7px 11px; border: 1px solid transparent;
+  border-radius: 7px; background: transparent; box-shadow: none;
+  color: var(--muted); font-size: 13px; font-weight: 650;
+  line-height: 1.2; white-space: normal;
+}
+.dash-mode button[aria-pressed=true] {
+  color: var(--accent-dark); border-color: #a4ccc7; background: #fff;
+}
+.dash-mode button:hover { background: var(--accent-tint); color: var(--accent-dark); }
+.dash-mode button:focus-visible { outline-offset: -2px; }
+html[data-dashboard-mode=workshop] .layout { margin-block-start: 14px; }
+html[data-dashboard-mode=workshop] .startbar { margin-block-start: 20px; }
+@media (max-width: 850px) {
+  .dashboard-nav-inner { flex-wrap: wrap; }
+  .dash-mode { order: 1; flex: 1 0 100%; margin: 0 0 4px; padding: 3px; }
+  .dash-mode button { flex: 1 1 0; min-width: 0; }
+  .dashlink { flex: 1 1 0; }
+}

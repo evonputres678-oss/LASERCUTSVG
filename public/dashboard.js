@@ -6,7 +6,39 @@ if (bar) {
     link,
     section: document.getElementById(link.getAttribute('href').slice(1))
   })).filter(route => route.section);
-  let measures = [], barHeight = 56, frame = 0, active;
+  const root = document.documentElement;
+  const modeGroup = bar.querySelector('.dash-mode');
+  const modeButtons = Array.from(bar.querySelectorAll('[data-dashboard-mode]'));
+  const workspace = document.getElementById('workspace');
+  const start = document.getElementById('startBar');
+  const footer = document.querySelector('.workspace-footer');
+  const nav = bar.querySelector('.dashboard-nav-inner');
+  const modeKey = 'laser-dashboard-mode';
+  let mode = 'gallery', measures = [], barHeight = 56, frame = 0, active;
+  const setMode = (next, navigate = false) => {
+    if (!['gallery', 'workshop'].includes(next) || !workspace || !start || !footer || !nav) return;
+    mode = next;
+    // Move the live editor rather than clone it: inputs, upload selections, canvas,
+    // event listeners and in-progress builds remain the same objects.
+    if (mode === 'workshop') {
+      start.before(workspace);
+      for (const name of ['editor', 'preview', 'create', 'designs']) {
+        const link = routes.find(route => route.link.dataset.dashLink === name)?.link;
+        if (link) nav.insertBefore(link, modeGroup);
+      }
+    } else {
+      footer.before(workspace);
+      for (const name of ['create', 'designs', 'editor', 'preview']) {
+        const link = routes.find(route => route.link.dataset.dashLink === name)?.link;
+        if (link) nav.insertBefore(link, modeGroup);
+      }
+    }
+    root.dataset.dashboardMode = mode;
+    modeButtons.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.dashboardMode === mode)));
+    try { localStorage.setItem(modeKey, mode); } catch {}
+    measure();
+    if (navigate) (mode === 'workshop' ? workspace : start).scrollIntoView({ block: 'start', behavior: 'instant' });
+  };
   const current = route => {
     if (!route || route === active) return;
     active?.link.removeAttribute('aria-current');
@@ -28,6 +60,8 @@ if (bar) {
   };
   const measure = () => {
     barHeight = bar.offsetHeight || 56;
+    const height = barHeight + 'px';
+    if (root.style.getPropertyValue('--dashboard-bar') !== height) root.style.setProperty('--dashboard-bar', height);
     measures = routes.filter(route => route.link.getClientRects().length).map(route => ({
       route, top: route.section.getBoundingClientRect().top + window.scrollY
     })).sort((a, b) => a.top - b.top);
@@ -54,5 +88,13 @@ if (bar) {
     observer.observe(bar);
     routes.forEach(route => observer.observe(route.section));
   }
-  measure();
+  if (modeGroup && workspace && start && footer) {
+    modeGroup.hidden = false;
+    modeButtons.forEach(button => button.addEventListener('click', () => {
+      if (button.dataset.dashboardMode !== mode) setMode(button.dataset.dashboardMode, true);
+    }));
+    let saved;
+    try { saved = localStorage.getItem(modeKey); } catch {}
+    setMode(saved === 'workshop' ? 'workshop' : 'gallery');
+  } else measure();
 }

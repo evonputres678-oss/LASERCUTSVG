@@ -20,8 +20,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Verify design library and isolated Worker
-        run: node test/studio-gallery.mjs && node test/standalone-deploy.mjs
+      - name: Install test dependencies
+        run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Verify design library, dashboard and isolated Worker
+        run: node test/studio-gallery.mjs && npm run test:dashboard && node test/standalone-deploy.mjs
       - name: Report missing deployment setup
         if: env.CLOUDFLARE_API_TOKEN == '' || env.CLOUDFLARE_ACCOUNT_ID == ''
         run: echo 'Cloudflare deployment not configured. Add the two repository secrets, then rerun this workflow.' >> "$GITHUB_STEP_SUMMARY"

@@ -11,10 +11,11 @@
     "test": "node test/run.mjs",
     "test:studio": "node test/studio-gallery.mjs",
     "test:deployment": "node test/standalone-deploy.mjs",
-    "test:preview": "node test/preview-regression.mjs"
+    "test:preview": "node test/preview-regression.mjs",
+    "test:dashboard": "node test/dashboard-mode.mjs"
   },
   "devDependencies": {
-    "wrangler": "^4.0.0",
-    "jsdom": "31.3.0"
+    "jsdom": "31.3.0",
+    "wrangler": "^4.0.0"
   }
 }
