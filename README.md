@@ -10,6 +10,12 @@ See [V2 release and deployment](DEPLOYMENT.md) for the new features, testing and
 
 Turn a picture, a typed name (Sureth/Syriac, Arabic, Kurdish, English) or a short idea into an SVG that a laser cutter can use straight away.
 
+## Studio 2.4 highlights
+
+The ready-design gallery now contains **1,163 editable templates** and the separate free-shape library. This release includes 56 new original projects for celebrations, education, crafts and home organization, 10 independently drawn heritage-inspired geometric motifs, and a measured drawer grid with adjustable width, depth, height, rows and columns. The drawer supplies its own bottom and walls; it is meant for lightweight dry items only. See [preparation notes](docs/STUDIO-LATE-DESIGNS.md) for material and fit reminders.
+
+Printable vector PDF layouts are available for the current sheet or all separate sheets. The app also clears only known legacy app storage keys, preserving unrelated browser data. Supported self-contained text and project designs can be downloaded as editable JSON and reopened in another session, without uploading the file. Images, manual part changes and split arrangements are excluded; see [editable project scope](test/EDITABLE-PROJECT.md).
+
 ## Studio 2.3 highlights
 
 The gallery includes **1,107 editable ready designs**, plus the separate free-shape collection. This release adds 65 original templates for heritage and family gifts, seasonal projects, retail and wedding displays, workshop stationery, and geometric decor. The adjustable tiered display kit generates 2–4 shelves, removable labels and optional branding, for light decorative goods only. The new geometric craft motif library contains 12 independently drawn shapes.
@@ -17,6 +23,10 @@ The gallery includes **1,107 editable ready designs**, plus the separate free-sh
 The gallery now validates and retries its size/operation manifest, keeps browsing available when details fail to load, and distinguishes cut-only from engraving/score projects. Every ready template has a metadata record and referenced thumbnail. Scalloped hanging ornaments now use a connected, overlapping neck; the original unholed geometry is unchanged. Selected cards have optional English material and fit notes (see [preparation notes](docs/STUDIO-MORNING-DESIGNS.md)); use actual measured material thickness and test scrap before fabrication.
 
 Software validation verifies editable geometry and SVG/DXF/LightBurn files, not physical cuts, load capacity, material compatibility with a particular machine or actual imports in third-party software.
+
+## Printable vector PDF layouts
+
+Open More downloads → PDF layout for the current material sheet, or PDF all sheets for a single multi-page PDF with one actual-size page per separate sheet. Black filled vector areas, blue score lines and red cut lines use the same physical millimetre geometry as other vector exports. Print at 100% (actual size, no fit-to-page), check printer margins and verify a measured test. It is a printable layout, not a machine job; photo engraving and machine power/speed settings are intentionally excluded. Use SVG for those designs.
 
 ## What it makes
 - **Engrave**: black filled areas to burn, with a red cut line around the piece.

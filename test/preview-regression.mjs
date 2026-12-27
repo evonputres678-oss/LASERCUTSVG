@@ -46,10 +46,12 @@ globalThis.Worker = class {
 const errors = [];
 w.addEventListener('error', e => errors.push(e.message));
 w.localStorage.setItem('laser-dashboard-mode', 'workshop');
-w.localStorage.setItem('old-personal-data', 'should be deleted');
+w.localStorage.setItem('laser-svg-maker-v1', 'should be deleted');
+w.localStorage.setItem('unrelated-app-data', 'keep this');
 await import(pathToFileURL(pub + 'app.js').href);
 assert.equal(w.localStorage.getItem('laser-dashboard-mode'), 'workshop');
-assert.equal(w.localStorage.getItem('old-personal-data'), null);
+assert.equal(w.localStorage.getItem('laser-svg-maker-v1'), null);
+assert.equal(w.localStorage.getItem('unrelated-app-data'), 'keep this');
 const $ = s => w.document.querySelector(s);
 const sleep = ms => new Promise(r => setTimeout(r,ms));
 async function until(fn, label, ms=15000) {
@@ -77,6 +79,8 @@ hold=true; open('pa-gothic');
 assert.equal($('#preview').getAttribute('aria-busy'),'true');
 assert.equal($('#download').disabled,true);
 assert.equal($('#saveDxf').disabled,true);
+assert.equal($('#savePdf').disabled,true);
+assert.equal($('#savePdfAll').disabled,true);
 assert.equal($('#stepsDl').disabled,true);
 assert.equal($('#dlSize').hidden,true);
 $('#download').click(); await sleep(60); assert.equal(downloads.length,1);

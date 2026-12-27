@@ -1,5 +1,7 @@
 // Laser SVG Maker — page logic. Heavy work runs in build-worker.js; text is shaped here with HarfBuzz.
 import { chooseRes, withDefaults } from './core/pipeline.js';
+import { clearLegacyStorage } from './core/legacy-storage.js';
+import { EDITABLE_FORMAT, EDITABLE_VERSION, MAX_EDITABLE_BYTES, encodeEditableProject, decodeEditableProject } from './core/editable-project.js';
 import { FONTS, LANGS, fontsFor, detectLang, initText, moveD, bboxOf, FONT_USES, fontUse , setLetterStyle, LETTER_STYLES } from './core/text.js';
 import { boxGen, BOX_STYLES, BOX_FRONTS, BOX_SIZES, BOX_GRIDS, BOX_POCKETS } from './core/boxes2.js';
 import { jewelGen, JEWEL_STYLES, JEWEL_LIDS, JEWEL_SIZES, JEWEL_MIRRORS, JEWEL_MIRROR_SIZES } from './core/jewel.js';
@@ -57,6 +59,7 @@ import { toneArt } from './core/tones.js';
 import { build } from './core/pipeline.js';
 import { MOTIFS, GROUPS } from './core/motifs.js';
 import { importSVG, shapeThumb } from './core/svgimport.js';
+import { safeFilePart } from './core/export-text.js';
 import { VECTOR_STYLES } from './core/tones.js';
 import * as T from './core/templates.js';
 import { circleD, roundRectD, parsePath, transformCmds, cmdsToD } from './core/geom.js';
@@ -79,7 +82,7 @@ import { startI18n, english, tr, currentLang } from './core/i18n.js';
 import { inTelegram, startTelegram, sendToTelegram } from './core/telegram.js';
 import { setDriveConfig, driveReady, disconnectDrive, saveToDrive, pickFromDrive } from './core/drive.js';
 // bump when ready-design pictures change, so phones fetch the new ones at once
-const GAL_V = 'v2-3';
+const GAL_V = 'v2-4';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -136,11 +139,8 @@ const state = {
 // Nothing personal stays on the device after the app or page is closed: everything is kept in
 // sessionStorage (gone when the tab or app closes). Wipe any data an older
 // version left in localStorage; preserve only the non-personal dashboard layout.
-try {
-  const dashboardMode = localStorage.getItem('laser-dashboard-mode');
-  localStorage.clear();
-  if (dashboardMode === 'gallery' || dashboardMode === 'workshop') localStorage.setItem('laser-dashboard-mode', dashboardMode);
-} catch { /* blocked: nothing kept there anyway */ }
+try { clearLegacyStorage(localStorage); }
+catch { /* blocked: nothing kept there anyway */ }
 const store = {
   getItem(k) { try { return sessionStorage.getItem(k); } catch { return null; } },
   setItem(k, v) { sessionStorage.setItem(k, v); },
@@ -441,13 +441,14 @@ function wkShow() {
   $$('[data-wk]').forEach(el => { el.hidden = !el.dataset.wk.split(' ').includes(k); });
   for (const o of sel.options) { o.hidden = !(o.value in own); o.disabled = o.hidden; if (!o.hidden) o.textContent = own[o.value]; }
   if (!(sel.value in own) && Object.keys(own).length) sel.value = Object.keys(own)[0];
-  $('#wkSizeLab').textContent = `${lab[0].toUpperCase()}${lab.slice(1)} (mm)`; $('#wkSize').min = mn; $('#wkSize').max = mx;
+  $('#wkSizeLab').textContent = `${lab[0].toUpperCase()}${lab.slice(1)} (mm)`; $('#wkSize').min = mn; $('#wkSize').max = mx; $('#wkSize').step = k === 'drawerdivider' ? '0.1' : '1';
   if (c) { $('#wkCountLab').textContent = c[0]; $('#wkCount').min = c[1]; $('#wkCount').max = c[2]; }
 }
 function wkFill() {
   const k = $('#wkKind').value, w = WK_WORDS[k]; if (!w) return;
   $('#wkLine1').value = w.line1; $('#wkLine2').value = w.line2; $('#wkList').value = w.list; $('#wkSize').value = w.size; $('#wkCount').value = w.count || 1;
-  $('#wkFont').value = k === 'tokens' || k === 'bowtie' ? 'cinzel' : k === 'pantry' || k === 'picks' ? 'lobster' : 'greatvibes'; $('#wkFont2').value = 'cinzel';
+  if (k === 'drawerdivider') { $('#wkDrawerDepth').value = w.depth; $('#wkDrawerHeight').value = w.height; $('#wkDrawerRows').value = w.rows; }
+  $('#wkFont').value = k === 'drawerdivider' ? 'poppins' : k === 'tokens' || k === 'bowtie' ? 'cinzel' : k === 'pantry' || k === 'picks' ? 'lobster' : 'greatvibes'; $('#wkFont2').value = k === 'drawerdivider' ? 'poppins' : 'cinzel';
 }
 $('#wkKind').addEventListener('change', () => { wkShow(); wkFill(); changed(); });
 // picture crosses, prayer crosses, medallions and clocks: one list in four groups, fields by group
@@ -1161,9 +1162,9 @@ window.addEventListener('pagehide', () => { clearTimeout(persistT); persist(); }
 // choices used only after the design is made (pieces, copies, splitting): the design itself is not made again
 const BED_ONLY = new Set(['pieceMode', 'pieceDir', 'spOn', 'spW', 'spH', 'spJoint', 'spNum', 'cpRows', 'cpCols', 'cpGap']);
 let lastChangeId = '', goPending = false;
-let inputRevision = 0, renderedRevision = -1;
+let inputRevision = 0, renderedRevision = -1, editableRestoreRevision = -1;
 const previewCurrent = () => renderedRevision === inputRevision;
-const EXPORT_BTNS = '#download, #downloadBundle, #downloadAll, #savePic, #saveLbrn, #saveDxf, #saveGcode, #sendLaser, #playJob, #playJob2, #copySvg, #saveCopy, #reuseDesign, #driveSave, #stepsDl';
+const EXPORT_BTNS = '#download, #downloadBundle, #downloadAll, #savePic, #saveLbrn, #saveDxf, #savePdf, #savePdfAll, #saveGcode, #sendLaser, #playJob, #playJob2, #copySvg, #saveCopy, #downloadEditable, #reuseDesign, #driveSave, #stepsDl';
 const pendingDisabled = new Map();
 function setPreviewPending(on) {
   const pv = $('#preview');
@@ -1411,6 +1412,9 @@ async function go() {
     }
     if (rev !== inputRevision) return;
     const prevKey = designKey(state.raw), hadEd = !!state.raw && editedAny(state.raw);
+    // An opened editable backup is the unmodified parametric design, not any
+    // earlier manual edits to a coincidentally identical design in this tab.
+    if (editableRestoreRevision === rev) partEdits.delete(designKey(res));
     state.raw = res; state.result = bedApply(withEdits(res)); state.opts = opts;
     if (hadEd && designKey(res) !== prevKey && !editedAny(res)) toast(tr('The design changed, so your part changes start fresh. Undo brings back the earlier design with them.'));
     if (fast) { state.result.fast = true; sharpSoon(); }
@@ -1462,7 +1466,7 @@ function pixelsToPng({ pixels, w, h }) {
 }
 
 // ---------- preview ----------
-function idle() { $('#editParts').disabled = true; $('#peBar').hidden = true; $('#pvwrap').classList.remove('editing'); $('#copySvg').disabled = $('#reuseDesign').disabled = $('#saveCopy').disabled = $('#saveLbrn').disabled = $('#saveGcode').disabled = $('#saveDxf').disabled = $('#sendLaser').disabled = $('#playJob').disabled = true; $('#savePic').hidden = true; $('#stepsBox').hidden = true; $('#preview').classList.remove('final'); }
+function idle() { $('#editParts').disabled = true; $('#peBar').hidden = true; $('#pvwrap').classList.remove('editing'); $('#copySvg').disabled = $('#reuseDesign').disabled = $('#saveCopy').disabled = $('#downloadEditable').disabled = $('#saveLbrn').disabled = $('#saveGcode').disabled = $('#saveDxf').disabled = $('#savePdf').disabled = $('#savePdfAll').disabled = $('#sendLaser').disabled = $('#playJob').disabled = true; $('#savePdfAll').hidden = true; $('#savePic').hidden = true; $('#stepsBox').hidden = true; $('#preview').classList.remove('final'); }
 function showEmpty() { idle(); state.raw = state.result = null; state.steps = []; $('#preview').innerHTML = EMPTY_HTML; hideFacts(); renderHomeRecent(); $('#download').disabled = true; $('#downloadBundle').disabled = true; $('#downloadBundle').hidden = true; $('#downloadAll').hidden = true; $('#sheetSeg').hidden = true; $('#stats').innerHTML = ''; $('#warnings').innerHTML = ''; }
 function showMessage(msg, err = false) {
   idle(); state.raw = state.result = null; state.steps = []; hideFacts(); $('#download').disabled = true; $('#downloadBundle').disabled = true; $('#downloadBundle').hidden = true; $('#downloadAll').hidden = true; $('#sheetSeg').hidden = true; $('#stats').innerHTML = '';
@@ -1502,7 +1506,7 @@ function render() {
   } else { seg.hidden = true; state.sheet = 0; }
   const fin = state.view === 'final';
   $('#preview').classList.toggle('final', fin);
-  $('#savePic').hidden = !fin; $('#copySvg').disabled = false; $('#reuseDesign').disabled = false; $('#saveCopy').disabled = false; $('#saveLbrn').disabled = $('#saveGcode').disabled = $('#saveDxf').disabled = $('#sendLaser').disabled = $('#playJob').disabled = false;
+  $('#savePic').hidden = !fin; $('#copySvg').disabled = false; $('#reuseDesign').disabled = false; $('#saveCopy').disabled = false; $('#downloadEditable').disabled = false; $('#saveLbrn').disabled = $('#saveGcode').disabled = $('#saveDxf').disabled = $('#sendLaser').disabled = $('#playJob').disabled = false; $('#savePdf').disabled = $('#savePdfAll').disabled = !!res.photo; $('#savePdfAll').hidden = sheets.length <= 1;
   if (fin) seg.hidden = true;
   showSteps(res);
   const pv0 = sheets[0].preview;
@@ -1897,7 +1901,7 @@ const HELP = {
     'Pinch, scroll or press + and − to zoom. Fit design shows it all again.',
     'Edit parts: tap a part, then drag it, turn it, make it bigger or smaller, copy it or delete it.',
     'Undo goes one step back. Steps lets you go back to any earlier step.',
-    'Download SVG, or open More downloads for DXF, PDF, LightBurn and G-code.',
+    'Download SVG, or open More downloads for DXF, vector PDF layouts, LightBurn and G-code.',
   ], tips: [
     'Red lines are cut, black is engraved, blue lines are scored.',
     'Test on a scrap of wood before the real cut.',
@@ -1975,10 +1979,10 @@ document.getElementById('panel')?.addEventListener('focusin', e => { if (isTextF
 function baseName() {
   if (state.src === 'project') {
     const k = $('#project').value, words = k === 'birth' ? val('birthName') : k === 'logos' ? (val('lgKind') === 'logo' ? val('lgText') || val('lgLine') : val('lgLetter') + '-' + val('lgText')) : k === 'tags2' ? val('tg2Names').split('\n')[0] : k === 'xorn' ? (['family', 'bauble'].includes(val('xornStyle')) ? val('xornLine1') : val('xornNames').split('\n')[0]) : k === 'tree2' ? val('tree2Year') : k === 'figure' ? val('figName') : k === 'stand' ? val('standWords') : k === 'cross' ? (val('crossName').split('\n')[0] || val('crossWord1')) : k === 'decor' ? (val('decName').split('\n')[0] || val('decText1')) : k === 'wedding' ? [val('wedName1'), val('wedName2')].filter(Boolean).join('-') || val('wedLine') : k === 'events2' ? (val('ev2Name') || val('ev2Line1') || val('ev2Number')) : k === 'love' ? ([val('loveName1'), val('loveName2')].filter(Boolean).join('-') || val('loveLine')) : k === 'famtree' ? (val('ftKind') === 'wall' ? val('ftWallWords').split('\n')[0] : val('ftWord') || val('ftNames').split('\n')[0]) : k === 'ruler' ? val('rlName') : k === 'textcross' ? (val('tcPreset') !== 'own' ? val('tcPreset') : val('tcText').split(/\s+/).slice(0, 3).join('-')) : k === 'crossverse' ? val('cvVerse').split('\n')[0] : k === 'wordcross' ? (val('wcHeading') || val('wcLines').split('|')[0]) : k === 'mech' ? (val('mcKind') === 'hinge' ? val('mcPattern') : val('mcName')) : k === 'treestand' ? (val('tsFamily') || val('tsNames').split('\n')[0]) : k === 'hearttree' ? (val('htMsgName') || val('htMsg')) : k === 'keepsake' ? (val('ksDesign') === 'couplestand' ? val('ksCouple') : val('ksNames').split('\n')[0] || val('ksBase1') || val('ksMsg')) : k === 'office' ? (val('ofLine1') || val('ofLine2')) : k === 'makers' ? (val('mkLine1') || val('mkKind')) : k === 'games' ? (val('gmLine1') || val('gmKind')) : k === 'homeg' ? (val('hkLine1') || val('hkKind')) : k === 'workshop' ? (val('wkLine1') || val('wkKind')) : k === 'picart' ? (val('paWords') || val('paKind')) : k === 'luna' ? (val('lnLine1') || val('lnKind')) : k === 'xmas6' ? (val('x6Line1') || val('x6Lines').split('\n')[0] || val('x6Kind')) : k === 'stack' ? (val('stShape') === 'words' ? val('stWords') : val('stTop') || val('stShape') + '-' + val('stProfile')) : k === 'waffle' ? val('wgForm') : k === 'wordframe' ? (val('wfKind') === 'heartcouple' ? val('wfSmall') : val('wfWord')) : k === 'wallart' ? val('waCaption') : k === 'cal2' ? (val('c2Words') || [val('c2Name1'), val('c2Name2')].filter(Boolean).join('-') || val('c2Year')) : k === 'xmas3d' ? (val('x3Name').split('\n')[0] || val('x3Words')) : k === 'xmas3' ? (val('xlName').split('\n')[0] || val('xlWords')) : k === 'xmas4' ? val('x4Name').split('\n')[0] : k === 'xmas5' ? val('x5Name') : k === 'xflat' ? (val('xfName') || val('xfWords') || val('xfLetter')) : k === 'gift' ? (val('giftName') || val('giftWords') || val('giftYear')) : k === 'maps' ? val('mapTitle') : k === 'photo2' ? (val('ph2Kind') === 'standee' ? val('ph2Name') : val('ph2Names')) : k === 'lamp' ? (val('projText1') || MOTIFS[val('lampMotif')]?.label || '') : val('projText1');
-    return ({ ornament: 'ornament-' + ($('#ornShape').value), tree: '3d-tree', tissue: 'tissue-box', jewelry: 'jewelry-box', tags: 'name-tags', mandala: 'mandala', birth: 'name-and-birthday', frame: 'photo-frame-' + val('frameShape'), famtree: (val('ftKind') === 'wall' ? 'family-tree-wall-' : 'family-tree-') + val('ftShape'), ruler: 'name-ruler-' + val('rlTheme'), textcross: 'text-cross-' + val('tcStyle'), wordcross: 'word-cross-' + val('wcH') + 'mm', qr: 'qr-' + val('qrKind'), treestand: 'family-tree-stand-' + val('tsBase'), hearttree: 'heart-tree-' + val('htBase'), keepsake: 'keepsake-' + val('ksDesign'), office: 'office-' + val('ofDesign'), makers: 'maker-' + val('mkKind'), games: 'game-' + val('gmKind'), homeg: 'home-' + val('hkKind'), workshop: 'workshop-' + val('wkKind'), picart: 'picture-art-' + val('paKind'), luna: 'decor-' + val('lnKind'), xmas6: 'seasonal-' + val('x6Kind'), stack: 'layered-' + val('stShape'), waffle: 'slot-grid-' + val('wgForm'), wordframe: 'word-frame-' + val('wfKind'), wallart: 'wall-art-' + val('waKind'), cal2: 'calendar-' + val('c2Kind'), photo2: val('ph2Kind') === 'standee' ? 'photo-standee' : 'photo-puzzle', maps: 'map-' + val('mapRegion'), lamp: '3d-lamp', box: 'box-' + val('boxStyle'), flexbox: 'bendy-box-' + val('flexShape'), keychain: 'keychains', tags2: val('tg2Kind') + '-tags', logos: val('lgKind') === 'logo' ? 'logo-' + val('lgShape') : val('lgKind') === 'badge' ? 'club-badge-' + val('bdShape') : 'monogram-' + val('lgKind'), starsign: 'star-sign-' + val('starSign'), xorn: 'christmas-ornament-' + val('xornStyle'), tree2: 'christmas-tree-' + val('tree2Style'), figure: val('figKind') === 'angel3d' ? 'angel' : 'santa', stand: (val('standUse') === 'napkin' ? 'napkin-holder-' : 'topper-') + val('standStyle'), cross: 'cross-' + val('crossStyle'), decor: val('decKind'), wedding: (val('wedUse') === 'cake' ? 'cake-topper-' : 'sign-') + val('wedStyle'), events2: 'party-' + val('ev2Kind'), love: 'love-' + val('loveKind'), xmas3d: 'christmas-' + val('x3Kind'), xmas3: 'christmas-' + val('xlKind'), xmas4: 'christmas-' + val('x4Kind'), xmas5: 'christmas-' + val('x5Kind'), xflat: 'christmas-' + val('xfKind'), gift: ({ ringcal: 'ring-calendar', deskcal: 'desk-calendar' })[val('giftKind')] || val('giftKind'), tray: 'serving-tray-' + val('trWall'), mech: val('mcKind') === 'hinge' ? 'bendy-panel' : val('mcKind') === 'decor' ? 'gear-' + val('mcDecor') : 'gears-' + val('mcTeeth') + 't', crossverse: 'cross-verse-' + val('cvStyle') })[k] + '_' + (words.trim().replace(/[\\/:*?"<>|\s]+/g, '-').slice(0, 24) || 'laser');
+    return ({ ornament: 'ornament-' + ($('#ornShape').value), tree: '3d-tree', tissue: 'tissue-box', jewelry: 'jewelry-box', tags: 'name-tags', mandala: 'mandala', birth: 'name-and-birthday', frame: 'photo-frame-' + val('frameShape'), famtree: (val('ftKind') === 'wall' ? 'family-tree-wall-' : 'family-tree-') + val('ftShape'), ruler: 'name-ruler-' + val('rlTheme'), textcross: 'text-cross-' + val('tcStyle'), wordcross: 'word-cross-' + val('wcH') + 'mm', qr: 'qr-' + val('qrKind'), treestand: 'family-tree-stand-' + val('tsBase'), hearttree: 'heart-tree-' + val('htBase'), keepsake: 'keepsake-' + val('ksDesign'), office: 'office-' + val('ofDesign'), makers: 'maker-' + val('mkKind'), games: 'game-' + val('gmKind'), homeg: 'home-' + val('hkKind'), workshop: 'workshop-' + val('wkKind'), picart: 'picture-art-' + val('paKind'), luna: 'decor-' + val('lnKind'), xmas6: 'seasonal-' + val('x6Kind'), stack: 'layered-' + val('stShape'), waffle: 'slot-grid-' + val('wgForm'), wordframe: 'word-frame-' + val('wfKind'), wallart: 'wall-art-' + val('waKind'), cal2: 'calendar-' + val('c2Kind'), photo2: val('ph2Kind') === 'standee' ? 'photo-standee' : 'photo-puzzle', maps: 'map-' + val('mapRegion'), lamp: '3d-lamp', box: 'box-' + val('boxStyle'), flexbox: 'bendy-box-' + val('flexShape'), keychain: 'keychains', tags2: val('tg2Kind') + '-tags', logos: val('lgKind') === 'logo' ? 'logo-' + val('lgShape') : val('lgKind') === 'badge' ? 'club-badge-' + val('bdShape') : 'monogram-' + val('lgKind'), starsign: 'star-sign-' + val('starSign'), xorn: 'christmas-ornament-' + val('xornStyle'), tree2: 'christmas-tree-' + val('tree2Style'), figure: val('figKind') === 'angel3d' ? 'angel' : 'santa', stand: (val('standUse') === 'napkin' ? 'napkin-holder-' : 'topper-') + val('standStyle'), cross: 'cross-' + val('crossStyle'), decor: val('decKind'), wedding: (val('wedUse') === 'cake' ? 'cake-topper-' : 'sign-') + val('wedStyle'), events2: 'party-' + val('ev2Kind'), love: 'love-' + val('loveKind'), xmas3d: 'christmas-' + val('x3Kind'), xmas3: 'christmas-' + val('xlKind'), xmas4: 'christmas-' + val('x4Kind'), xmas5: 'christmas-' + val('x5Kind'), xflat: 'christmas-' + val('xfKind'), gift: ({ ringcal: 'ring-calendar', deskcal: 'desk-calendar' })[val('giftKind')] || val('giftKind'), tray: 'serving-tray-' + val('trWall'), mech: val('mcKind') === 'hinge' ? 'bendy-panel' : val('mcKind') === 'decor' ? 'gear-' + val('mcDecor') : 'gears-' + val('mcTeeth') + 't', crossverse: 'cross-verse-' + val('cvStyle') })[k] + '_' + safeFilePart(words.trim(), { maxChars: 24, dashSpaces: true });
   }
   let n = state.src === 'text' ? (getLines().find(l => l.text.trim())?.text.trim() || $('#motif').value || 'design') : state.src === 'idea' ? ($('#prompt').value.trim().split(/\s+/).slice(0, 4).join('-') || 'idea') : state.imgName;
-  return n.replace(/[\\/:*?"<>|\s]+/g, '-').slice(0, 40) + '_' + state.mode;
+  return safeFilePart(n, { maxChars: 40, dashSpaces: true }) + '_' + state.mode;
 }
 // In the Claude preview, files go through its save capability; online, a normal download link.
 let dl = null;
@@ -2859,7 +2863,7 @@ async function projectInput() {
     parts = r.parts; notes.push(...r.notes); warnings.push(...r.warnings); sizeText = r.sizeText; extraSteps = { list: r.steps }; if (r.view) extraView = r.view;
   } else if (kind === 'workshop') {
     const ctx = { text: async (s, k) => { const te = await engine(); return te.shape(await te.font(fontFor(s, k)), s, 50); } };
-    const r = await workshopParts({ kind: val('wkKind'), shape: val('wkShape'), line1: val('wkLine1'), line2: val('wkLine2'), list: val('wkList'), count: num('wkCount'), size: num('wkSize'), font: val('wkFont'), font2: val('wkFont2'), t, kerf }, ctx);
+    const r = await workshopParts({ kind: val('wkKind'), shape: val('wkShape'), line1: val('wkLine1'), line2: val('wkLine2'), list: val('wkList'), count: num('wkCount'), size: num('wkSize'), depth: num('wkDrawerDepth'), height: num('wkDrawerHeight'), rows: num('wkDrawerRows'), font: val('wkFont'), font2: val('wkFont2'), t, kerf }, ctx);
     parts = r.parts; notes.push(...r.notes); warnings.push(...r.warnings); sizeText = r.sizeText; extraSteps = { list: r.steps }; if (r.view) extraView = r.view;
   } else if (kind === 'homeg') {
     const ctx = { text: async (s, k) => { const te = await engine(); return te.shape(await te.font(fontFor(s, k)), s, 50); } };
@@ -3197,7 +3201,7 @@ function mountShop(root) {
   const cats = ([k, l]) => `<button type="button" class="shcat" data-shcat="${k}" aria-pressed="false"><span>${esc(l)}</span><em></em></button>`;
   root.innerHTML = `<div class="shhero"><div><h2>Ready designs ${helpBtn('shop')}</h2><p>Pick one, change the words and download it, ready for your laser.</p></div>` +
     `<ol class="shhow"><li><b>1</b> Pick a design</li><li><b>2</b> Change the words and size</li><li><b>3</b> Download for your laser</li></ol>` +
-    `<ul class="shfeat"><li>✓ Free to use</li><li>✓ SVG, DXF, PDF and LightBurn</li><li>✓ Your own names and words</li><li>✓ Sizes for your laser bed</li></ul><div class="shbtns"><button type="button" class="shown" id="shOwn">Make your own design</button><button type="button" class="shtour" data-tour>Show me how</button></div></div>` +
+    `<ul class="shfeat"><li>✓ Free to use</li><li>✓ SVG, DXF, vector PDF and LightBurn</li><li>✓ Your own names and words</li><li>✓ Sizes for your laser bed</li></ul><div class="shbtns"><button type="button" class="shown" id="shOwn">Make your own design</button><button type="button" class="shtour" data-tour>Show me how</button></div></div>` +
     `<div class="shlayout"><aside class="shside" aria-label="Categories"><b class="shh">Categories</b>${hsWrap('shcats', SHOP_CATS.map(cats).join(''))}<b class="shh">Mine</b><div class="shcats">${SHOP_MINE.map(cats).join('')}</div>` +
     `<button type="button" class="chip dice" id="scDice" title="Open a ready design picked at random">Surprise me</button></aside>` +
     `<div class="shmain"><div class="shtools"><input type="search" id="shQ" value="${esc(shop.q)}" list="shSug" autocomplete="off" enterkeyhint="search" aria-controls="shGrid" aria-describedby="shCount" placeholder="Search all designs, e.g. cross, tissue, wedding" aria-label="Search all designs">` +
@@ -3708,6 +3712,172 @@ async function openDesign(d) {
   toast(`Opened ${d.name}. Change anything; your saved copy stays as it was.`);
 }
 renderMine();
+
+// ---------- local editable backups ----------
+// Deliberately support only self-contained, verified parametric workflows.
+// My designs stays session-only; the JSON is an explicit user-owned file.
+// Freeze the v1 field inventory so later additions to project forms do not
+// make existing files invalid or accidentally export new hidden fields.
+const EDITABLE_PROJECT_FIELDS = {
+  ornament: ['ornShape','ornW','ornMotif','ornMotifHow','ornCount','ornHole'],
+  mandala: ['manD','manCount','manMotif','manCentre','manHow','manRing2','manHole'],
+  tree: ['treeH','treeW','treeTiers','treeTrunk','treeHoles','treeStar','treeBoth'],
+  tissue: ['tisStyle','tisPattern','tisTheme','tisAnimal','tisL','tisW','tisH','tisOpen','tisMotif','tisSides','tisSideMotif'],
+  jewelry: ['jewL','jewW','jewH','jewDiv','jewMotif','jewSides','jewSideMotif','jewBorder'],
+  frame: ['frameShape','framePhoto','frameOrient','frameBorder','frameMotif','framePlace','frameHow','frameStand'],
+  box: ['boxStyle','boxFront','boxL','boxW','boxH','boxD','boxH2','boxLid','boxRings','boxGrid','boxCells','boxDrawers','boxPull','boxDecks','boxSlots','boxPockets','boxMirror','boxMirrorSize','boxMsg','boxMotif'],
+  workshop: ['wkKind','wkShape','wkLine1','wkLine2','wkList','wkCount','wkSize','wkFont','wkFont2'],
+};
+const EDITABLE_PROJECTS = new Set(Object.keys(EDITABLE_PROJECT_FIELDS));
+const EDITABLE_PROJECT_WORDS = new Set(['ornament','tree','tissue','jewelry','frame','box']);
+const EDITABLE_WORKSHOP_KINDS = new Set(['guestbook','earrings','tokens','picks','wine','trophy','wreath','bowtie','pantry','pegdisplay','labelrail','cablekit','tierdisplay','drawerdivider']);
+const EDITABLE_GEOMETRY = [
+  'width', 'pieceMode', 'letterStyle', 'bedW', 'bedH', 'matT', 'slotMM', 'kerf',
+  'cpCols', 'cpRows', 'cpGap', 'autoThr', 'threshold', 'traceStyle', 'curves',
+  'quality', 'detail', 'invert', 'blurMM', 'minSpeckMM2', 'fillHolesMM2',
+  'smoothMM', 'tolMM', 'minBridgeMM', 'border', 'gapMM', 'offsetMM', 'cornerMM',
+  'weldMM', 'silhouette', 'stamp', 'centerline', 'bridges', 'bridgeMM', 'layers',
+  'frameMM', 'relPins', 'holeOn', 'holeD', 'holeRim', 'dither', 'brightness',
+  'contrast', 'gamma', 'photoInvert', 'cellMM', 'puzzleOn', 'puzRows', 'puzCols',
+];
+const EDITABLE_UNSUPPORTED = 'This design cannot be saved as an editable project. Download SVG or ZIP instead.';
+const editableFont = key => Object.hasOwn(FONTS, key);
+const editableValue = el => el.type === 'checkbox' ? el.checked : el.value;
+function editableSchema(source, values) {
+  const ids = new Set(EDITABLE_GEOMETRY);
+  const add = list => list.forEach(id => ids.add(id));
+  let workshopKind = null;
+  if (source === 'text') add(['lang','lineGap','tracking','motif','motifPos','motifSize']);
+  else {
+    const project = values.project;
+    if (typeof project !== 'string' || !EDITABLE_PROJECTS.has(project)) throw new Error('Unsupported editable project format or version.');
+    ids.add('project');
+    // Only the chosen family, never hidden text from unrelated projects.
+    add(EDITABLE_PROJECT_FIELDS[project]);
+    if (EDITABLE_PROJECT_WORDS.has(project)) add(['projLang','projText1','projFont1','projText2','projFont2']);
+    if (project === 'workshop') {
+      workshopKind = values.wkKind;
+      if (typeof workshopKind !== 'string' || !EDITABLE_WORKSHOP_KINDS.has(workshopKind)) throw new Error('Unsupported editable project format or version.');
+      if (workshopKind === 'drawerdivider') add(['wkDrawerDepth','wkDrawerHeight','wkDrawerRows']);
+      if (!WK_SHAPES[workshopKind]) ids.delete('wkShape');
+      if (!WK_COUNT[workshopKind]) ids.delete('wkCount');
+    }
+  }
+  const schema = new Map();
+  for (const id of ids) {
+    const el = document.getElementById(id);
+    if (!el || !$('#panel').contains(el)) throw new Error('Invalid editable project file.');
+    if (el.type === 'checkbox') schema.set(id, { kind: 'checkbox' });
+    else if (el.tagName === 'SELECT') {
+      const accept = v => {
+        if (v.startsWith('my:') || v.startsWith('free:')) return false;
+        if (id === 'project') return EDITABLE_PROJECTS.has(v);
+        if (id === 'wkKind') return EDITABLE_WORKSHOP_KINDS.has(v);
+        if (id === 'wkShape') return Object.hasOwn(WK_SHAPES[workshopKind] || {}, v);
+        if (el.matches('.font-list')) return editableFont(v);
+        return listHas(el, v);
+      };
+      schema.set(id, { kind: 'select', accept });
+    } else if (el.type === 'number' || el.type === 'range') {
+      const bounds = workshopKind && id === 'wkSize' ? WK_SIZE[workshopKind] :
+        workshopKind && id === 'wkCount' ? WK_COUNT[workshopKind] : null;
+      const min = bounds ? bounds[1] : el.min !== '' ? Number(el.min) : -3000;
+      const max = bounds ? bounds[2] : el.max !== '' ? Number(el.max) : 3000;
+      const step = el.type === 'range' ? Number(el.step || 1) : 0;
+      schema.set(id, { kind: 'number', min, max, step });
+    } else if (el.tagName === 'TEXTAREA' || el.type === 'text') {
+      schema.set(id, { kind: 'text', max: el.maxLength > 0 ? Math.min(el.maxLength, 1000) : el.tagName === 'TEXTAREA' ? 1000 : 300 });
+    } else throw new Error('Invalid editable project file.');
+  }
+  return schema;
+}
+function editableSnapshot() {
+  const source = state.src, project = val('project');
+  if (!state.result || !previewCurrent() || pe.on || !['text', 'project'].includes(source) ||
+      (source === 'project' && (!EDITABLE_PROJECTS.has(project) || $('#mergeOn').checked)) ||
+      state.result.photo || state.result.split || state.result.placed || state.raw && editedAny(state.raw) ||
+      $('#spOn').checked || !['', 'one'].includes(val('pieceMode'))) throw new Error(EDITABLE_UNSUPPORTED);
+  const schema = editableSchema(source, { project, wkKind: val('wkKind') });
+  const settings = Object.fromEntries([...schema.keys()].map(id => [id, editableValue(document.getElementById(id))]));
+  return { format: EDITABLE_FORMAT, version: EDITABLE_VERSION, source, mode: state.mode,
+    settings, lines: source === 'text' ? getLines() : [] };
+}
+function setEditableField(id, value) {
+  const el = document.getElementById(id);
+  if (el.type === 'checkbox') el.checked = value;
+  else if (el.matches('select.font-list') && !listHas(el, value)) setLazy(el, fontOptions, value);
+  else el.value = value;
+}
+function editableLines(lines) {
+  setLines(lines);
+  // A font automatically selected for multilingual text may not be in the
+  // currently chosen language's menu. Keep the exact saved font, not a default.
+  $$('#lines .lfont').forEach((el, i) => { if (el.value !== lines[i].font) setLazy(el, fontOptions, lines[i].font); });
+}
+function applyEditable(data) {
+  const settings = data.settings, workshop = data.source === 'project' && settings.project === 'workshop';
+  const ids = new Set([...Object.keys(settings), 'spOn', ...(data.source === 'project' ? ['mergeOn'] : []), ...(workshop ? ['wkShape', 'wkCount'] : [])]);
+  const before = Object.fromEntries([...ids].map(id => [id, editableValue(document.getElementById(id))]));
+  const linesBefore = data.source === 'text' ? getLines() : null;
+  try {
+    if (workshop) { setEditableField('wkKind', settings.wkKind); wkShow(); }
+    for (const [id, value] of Object.entries(settings)) setEditableField(id, value);
+    $('#spOn').checked = false;
+    if (data.source === 'project') $('#mergeOn').checked = false;
+    if (linesBefore) editableLines(data.lines);
+    // Verify all assignments before switching the actual source/rebuilding.
+    for (const [id, value] of Object.entries(settings)) {
+      const el = document.getElementById(id), read = editableValue(el);
+      if (el.type === 'number' || el.type === 'range' ? Number(read) !== Number(value) : read !== value) throw new Error('Invalid editable project file.');
+    }
+    if (linesBefore && (getLines().length !== data.lines.length || !getLines().every((line, i) => line.text === data.lines[i]?.text && line.font === data.lines[i]?.font && line.size === data.lines[i]?.size))) throw new Error('Invalid editable project file.');
+  } catch (e) {
+    if (workshop) { setEditableField('wkKind', before.wkKind); wkShow(); }
+    for (const [id, value] of Object.entries(before)) setEditableField(id, value);
+    if (linesBefore) editableLines(linesBefore);
+    refreshVisibility();
+    throw e;
+  }
+  state.galTitle = ''; state.sheet = 0; state.mode = data.mode;
+  $$('.mode').forEach(b => b.classList.toggle('active', b.dataset.mode === state.mode));
+  hist.originNext = true; lastChangeId = ''; setSrc(data.source);
+  editableRestoreRevision = inputRevision;
+  navPush('design'); scrollToWorkspace();
+}
+$('#downloadEditable').onclick = () => {
+  try {
+    const text = encodeEditableProject(editableSnapshot(), editableSchema, editableFont);
+    // Unlike ordinary downloads in Telegram, an editable backup must never
+    // send design text elsewhere. Use only a local browser object URL.
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+    a.download = baseName() + '.laser-project.json';
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    toast(tr('Editable project download started.'));
+  } catch { toast(tr(EDITABLE_UNSUPPORTED)); }
+};
+$('#openEditable').onclick = () => {
+  if (pe.on) { toast(tr('Finish editing parts before opening an editable project.')); return; }
+  $('#editableFile').click();
+};
+$('#editableFile').onchange = async () => {
+  const input = $('#editableFile'), file = input.files?.[0];
+  input.value = '';
+  if (!file) return;
+  if (pe.on) { toast(tr('Finish editing parts before opening an editable project.')); return; }
+  const rev = inputRevision;
+  try {
+    if (!file.size || file.size > MAX_EDITABLE_BYTES) throw new Error(file.size ? 'Editable project file is too large.' : 'Invalid editable project file.');
+    const data = decodeEditableProject(await file.text(), editableSchema, editableFont);
+    if (rev !== inputRevision || pe.on) { toast(tr('The design changed while opening the file. Please try again.')); return; }
+    applyEditable(data);
+    toast(tr('Editable project opened. Check material and machine settings before cutting.'));
+  } catch (e) {
+    const msg = ['Invalid editable project file.', 'Unsupported editable project format or version.', 'Editable project file is too large.'].includes(e.message) ? e.message : 'Invalid editable project file.';
+    toast(tr(msg));
+  }
+};
 
 // ---------- pictures from Pinterest ----------
 async function loadDataUrl(dataUrl, name) {
@@ -4355,6 +4525,30 @@ $('#saveDxf').onclick = async () => {
   }
   toast('DXF saved: cut lines on the CUT layer, engraving on ENGRAVE, folds on SCORE.');
 };
+// A single PDF contains the selected sheet, or one physical-size page per
+// sheet when all are selected. Raster photos remain SVG-only here; never
+// silently omit their artwork from a PDF.
+async function saveVectorLayout(all = false) {
+  const res = state.result, rev = inputRevision, btn = $(all ? '#savePdfAll' : '#savePdf');
+  if (!res?.sheets?.length || res.photo || !previewCurrent() || pe.on || btn.disabled) return;
+  const picked = all ? res.sheets.map((s,i)=>({s,i})) : chosenSheets();
+  const sheets = picked.map(({s})=>s);
+  if (!sheets.length) return;
+  const name = baseName() + (sheets.length > 1 ? '_sheets' : picked[0]?.i === -2 ? '_pieces-placed' : sheetSuffix(res,sheets[0]));
+  btn.disabled = true;
+  try {
+    const { vectorPDF } = await import('./core/vector-pdf.js');
+    if (res !== state.result || rev !== inputRevision || !previewCurrent() || pe.on) return;
+    const pdf = vectorPDF(sheets.map(s=>sheetJob(res,s)));
+    if (await saveFile(name + '.pdf', pdf, 'application/pdf')) toast(tr('Vector PDF layout saved. Print at actual size (100%).'));
+  } catch (e) {
+    console.error(e); toast(tr('Could not save the vector PDF. Download the SVG instead.'));
+  } finally {
+    if (res === state.result && rev === inputRevision && previewCurrent() && !pe.on) btn.disabled = !!res.photo;
+  }
+}
+$('#savePdf').onclick = () => saveVectorLayout(false);
+$('#savePdfAll').onclick = () => saveVectorLayout(true);
 $('#lzTest').onclick = async () => {
   const k = val('lzMaterial') || 'birch3', r = testGrid({ material: k, m: machineOpts(), origin: val('lzOrigin') });
   if (await saveFile(`speed-power-test-${k}.gcode`, r.gcode, 'text/plain')) await saveFile(`speed-power-test-${k}.svg`, r.svg, 'image/svg+xml');

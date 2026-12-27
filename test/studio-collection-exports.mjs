@@ -5,10 +5,14 @@
 import assert from 'node:assert/strict';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
-import { GALLERY, NEW_COLLECTION_IDS, NEXT_COLLECTION_IDS, MORNING_COLLECTION_IDS, STUDIO_IDS, FRESH_IDS } from '../public/core/gallery.js';
+import { GALLERY, NEW_COLLECTION_IDS, NEXT_COLLECTION_IDS, MORNING_COLLECTION_IDS, LATE_COLLECTION_IDS, STUDIO_IDS, FRESH_IDS } from '../public/core/gallery.js';
 import { WAVE_A } from '../public/core/gallery-wave-a.js';
 import { WAVE_B } from '../public/core/gallery-wave-b.js';
 import { PATTERN_WAVE } from '../public/core/gallery-wave-patterns.js';
+import { DIVIDER_ITEMS } from '../public/core/gallery-divider.js';
+import { PATTERN_WAVE_SIXTH } from '../public/core/gallery-wave-patterns-sixth.js';
+import { WAVE_A_CELEBRATIONS } from '../public/core/gallery-wave-a-celebrations.js';
+import { WAVE_B_LATE } from '../public/core/gallery-wave-b-late.js';
 import { PATTERN_WAVE_FIFTH } from '../public/core/gallery-wave-patterns-fifth.js';
 import { RISER_ITEMS } from '../public/core/gallery-riser.js';
 import { GEOMETRY_ITEMS } from '../public/core/gallery-geometry.js';
@@ -17,8 +21,8 @@ import { WAVE_B_NEXT } from '../public/core/gallery-wave-b-next.js';
 import { WAVE_A_NEXT } from '../public/core/gallery-wave-a-next.js';
 import { PATTERN_WAVE_NEXT } from '../public/core/gallery-wave-patterns-next.js';
 import { CABLE_ITEMS } from '../public/core/gallery-cable.js';
-const overridesById = new Map([...WAVE_A,...WAVE_B,...PATTERN_WAVE,...WAVE_A_NEXT,...PATTERN_WAVE_NEXT,...WAVE_A_MORNING,...WAVE_B_NEXT,...PATTERN_WAVE_FIFTH].map(row => [row[2],row[4]]));
-for(const item of [...GEOMETRY_ITEMS,...CABLE_ITEMS,...RISER_ITEMS]) overridesById.set(item.id,item.set);
+const overridesById = new Map([...WAVE_A,...WAVE_B,...PATTERN_WAVE,...WAVE_A_NEXT,...PATTERN_WAVE_NEXT,...WAVE_A_MORNING,...WAVE_B_NEXT,...PATTERN_WAVE_FIFTH,...WAVE_A_CELEBRATIONS,...WAVE_B_LATE,...PATTERN_WAVE_SIXTH].map(row => [row[2],row[4]]));
+for(const item of [...GEOMETRY_ITEMS,...CABLE_ITEMS,...RISER_ITEMS,...DIVIDER_ITEMS]) overridesById.set(item.id,item.set);
 
 const pub = fileURLToPath(new URL('../public/', import.meta.url));
 const all = GALLERY.flatMap(sec => sec.items.map(it => ({ sec, it })));
@@ -96,14 +100,14 @@ async function ready() {
 await ready();
 $('#viewSeg button[data-view="final"]').click();
 const meta = {}, warnings = {};
-let sheetTotal=0, exportTotal=0;
+let sheetTotal=0, exportTotal=0, pdfTotal=0;
 // An explicit list lets us re-audit older presets or future waves through the
 // same real editor/export path. Reject typos instead of silently testing nothing.
 const auditIds = process.env.AUDIT_IDS?.split(',').map(v => v.trim()).filter(Boolean);
 if (auditIds) for (const id of auditIds) assert.ok(all.some(({it}) => it.id === id), 'unknown audit preset '+id);
 const selected = (auditIds
   ? all.filter(({it}) => auditIds.includes(it.id))
-  : newItems.filter(({it}) => (process.env.WAVE === 'morning' ? MORNING_COLLECTION_IDS : process.env.WAVE === 'next' ? NEXT_COLLECTION_IDS : NEW_COLLECTION_IDS).includes(it.id))
+  : newItems.filter(({it}) => (process.env.WAVE === 'late' ? LATE_COLLECTION_IDS : process.env.WAVE === 'morning' ? MORNING_COLLECTION_IDS : process.env.WAVE === 'next' ? NEXT_COLLECTION_IDS : NEW_COLLECTION_IDS).includes(it.id))
 ).filter((_, i) => i % shards === shard);
 for (const { sec, it } of selected) {
   $('#openGallery').click();
@@ -135,7 +139,10 @@ for (const { sec, it } of selected) {
   if (nSheets > 1) assert.equal(selectSheets.length,nSheets,it.id+': sheet selectors');
   for(let i=0; i<nSheets; i++) {
     if (nSheets > 1) $('#sheetSeg button[data-i="' + i + '"]').click();
-    for(const [selector,ext] of [['#download','svg'],['#saveDxf','dxf'],['#saveLbrn','lbrn2']]){
+    const formats = [['#download','svg'],['#saveDxf','dxf'],['#saveLbrn','lbrn2']];
+    if (process.env.PDF === '1' && !d.photo) formats.push(['#savePdf','pdf']);
+    let svgMM;
+    for(const [selector,ext] of formats){
       assert.ok(!$(selector).disabled, it.id + ': export disabled ' + ext);
       const before = downloads.length; $(selector).click();
       const stop = Date.now() + 60000;
@@ -149,14 +156,25 @@ for (const { sec, it } of selected) {
         assert.equal(xml.documentElement.localName,'svg',it.id+': bad SVG XML');
         assert.ok(!xml.querySelector('parsererror') && xml.querySelector('path'),it.id+': SVG paths');
         assert.match(xml.documentElement.getAttribute('width'),/^[\d.]+mm$/,it.id+': SVG physical units');
+        svgMM = ['width','height'].map(k=>parseFloat(xml.documentElement.getAttribute(k)));
       } else if(ext==='dxf') {
         assert.match(data,/SECTION[\s\S]*ENTITIES[\s\S]*(?:POLYLINE|LINE)[\s\S]*EOF\s*$/,it.id+': DXF geometry');
+      } else if(ext==='pdf') {
+        assert.match(data,/^%PDF-1\.4[\s\S]*%%EOF\s*$/,it.id+': PDF structure');
+        const box=data.match(/\/MediaBox \[0 0 ([\d.]+) ([\d.]+)\]/);
+        assert.ok(box && svgMM && [1,2].every((k,i)=>Math.abs(+box[k]*25.4/72-svgMM[i])<.005),it.id+': PDF page dimension matches SVG');
+        assert.match(data,/0 0 1 RG|1 0 0 RG|0 0 0 rg/,it.id+': PDF paths');
+        if (process.env.PDF_FIXTURES === '1') {
+          await writeFile(output+it.id+'-sheet-'+(i+1)+'.pdf',data,'ascii');
+          await writeFile(output+it.id+'-sheet-'+(i+1)+'.pdf-size.json',JSON.stringify(svgMM));
+        }
+        pdfTotal++;
       } else {
         const xml=new w.DOMParser().parseFromString(data,'application/xml');
         assert.equal(xml.documentElement.localName,'LightBurnProject',it.id+': bad LightBurn XML');
         assert.ok(!xml.querySelector('parsererror') && xml.querySelector('Shape[Type=Path]') && xml.querySelector('CutSetting'),it.id+': LightBurn geometry');
       }
-      exportTotal++;
+      if(ext !== 'pdf') exportTotal++;
       if (ext !== 'svg') await delay(450); // the app's multi-file handler waits 400ms
     }
   }
@@ -165,8 +183,8 @@ for (const { sec, it } of selected) {
 }
 await writeFile(output + 'studio-meta.json', JSON.stringify(meta));
 await writeFile(output + 'studio-warnings.json', JSON.stringify(warnings));
-await writeFile(output + 'export-summary.json', JSON.stringify({designs:selected.length,sheets:sheetTotal,exports:exportTotal}));
+await writeFile(output + 'export-summary.json', JSON.stringify({designs:selected.length,sheets:sheetTotal,exports:exportTotal,pdfLayouts:pdfTotal}));
 console.error = printErr;
 assert.equal(errs.length, 0, errs.slice(0, 10).join('\n'));
-console.log('Verified', selected.length, 'studio designs and every sheet in three formats; no browser errors.');
+console.log('Verified', selected.length, 'studio designs and every sheet in three formats;',pdfTotal,'optional PDF layouts; no browser errors.');
 process.exit(0);

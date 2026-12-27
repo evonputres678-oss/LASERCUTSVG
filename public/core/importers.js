@@ -357,6 +357,11 @@ export async function importPDFVector(buf) {
   if (!page) throw new Error('No page was found in this PDF.');
   const inherited = key => { let n = page; for (let g = 0; n && g < 20; g++) { if (n[key] != null) return get(n[key]); n = get(n.Parent); } return null; };
   const box = inherited('MediaBox') || [0, 0, 595, 842];
+  // PDF page units are points scaled by optional UserUnit; Rotate is a
+  // clockwise page display rotation, including inherited page-tree values.
+  const userUnit = inherited('UserUnit') ?? 1, rotate = inherited('Rotate') ?? 0;
+  if (!Number.isFinite(userUnit) || userUnit <= 0 || !Number.isFinite(rotate) || rotate % 90 !== 0) throw badCoordinate();
+  const ptToMM = MM_PER_PT * userUnit, rotation = ((rotate % 360) + 360) % 360;
   const lines = [];
   let painted = 0, ops = 0, pointCount = 0, workPoints = 0, decodedBytes = 0;
   const decoded = async o => {
@@ -365,21 +370,21 @@ export async function importPDFVector(buf) {
     if (decodedBytes > MAX_PDF_DECODED) throw tooComplex();
     return latin1(data);
   };
-  const run = async (data, res, m0, depth) => {
+  const run = async (data, res, m0, depth, white0 = false) => {
     if (depth > 6) return;
     const xo = get(res?.XObject) || {};
     const toks = tokenize(data);
     const stack = [];
-    let ctm = m0, gs = [];
+    let ctm = m0, fillWhite = white0, gs = [];
     let path = [], cur = null, start = null;
     const count = n => { workPoints += n; if (workPoints > MAX_POINTS) throw tooComplex(); };
-    const flush = keep => {
+    const flush = (keep, stroked = false) => {
       if (keep) {
         checkLines(path);
         for (const p of path) if (p.pts.length > 1) {
           pointCount += p.pts.length;
           if (pointCount > MAX_POINTS) throw tooComplex();
-          lines.push(p);
+          lines.push({ ...p, whiteBackground: !stroked && fillWhite });
         }
         painted++;
       }
@@ -391,8 +396,14 @@ export async function importPDFVector(buf) {
       if (ops > MAX_PDF_OPS) throw tooComplex();
       const n = k => { const v = a[a.length - k]; if (typeof v !== 'number' || !Number.isFinite(v)) throw badCoordinate(); return v; };
       switch (t.op) {
-        case 'q': gs.push(ctm); break;
-        case 'Q': ctm = gs.pop() || m0; break;
+        case 'q': gs.push({ ctm, fillWhite }); break;
+        case 'Q': { const prev = gs.pop(); ctm = prev?.ctm || m0; fillWhite = prev?.fillWhite ?? white0; break; }
+        // Only an explicitly white fill can be a dropped page background.
+        // Other color spaces are unknown, so preserve their geometry.
+        case 'g': fillWhite = n(1) >= 0.999; break;
+        case 'rg': fillWhite = [n(3), n(2), n(1)].every(v => v >= 0.999); break;
+        case 'k': fillWhite = [n(4), n(3), n(2), n(1)].every(v => v >= 0 && v <= 0.001); break;
+        case 'cs': case 'sc': case 'scn': fillWhite = false; break;
         case 'cm': ctm = mulM([n(6), n(5), n(4), n(3), n(2), n(1)], ctm); break;
         case 'm': count(1); cur = { pts: [apM(ctm, n(2), n(1))], closed: false }; start = cur.pts[0]; path.push(cur); break;
         case 'l': if (cur) { count(1); cur.pts.push(apM(ctm, n(2), n(1))); } break;
@@ -404,7 +415,7 @@ export async function importPDFVector(buf) {
           else if (t.op === 'v') { p1 = p0; p2 = apM(ctm, n(4), n(3)); p3 = apM(ctm, n(2), n(1)); }
           else { p1 = apM(ctm, n(4), n(3)); p2 = p3 = apM(ctm, n(2), n(1)); }
           const len = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) + Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) + Math.hypot(p3[0] - p2[0], p3[1] - p2[1]);
-          const k = Math.max(4, Math.min(64, Math.ceil(len * MM_PER_PT * 2)));
+          const k = Math.max(4, Math.min(64, Math.ceil(len * ptToMM * 2)));
           if (!Number.isFinite(k)) throw badCoordinate();
           count(k);
           for (let j = 1; j <= k; j++) { const s = j / k, r = 1 - s; cur.pts.push([r * r * r * p0[0] + 3 * r * r * s * p1[0] + 3 * r * s * s * p2[0] + s * s * s * p3[0], r * r * r * p0[1] + 3 * r * r * s * p1[1] + 3 * r * s * s * p2[1] + s * s * s * p3[1]]); }
@@ -412,14 +423,18 @@ export async function importPDFVector(buf) {
         }
         case 'h': if (cur) { count(1); cur.closed = true; cur = { pts: [start], closed: false }; path.push(cur); } break;
         case 're': { count(4); const x = n(4), y = n(3), w = n(2), h = n(1); path.push({ pts: [apM(ctm, x, y), apM(ctm, x + w, y), apM(ctm, x + w, y + h), apM(ctm, x, y + h)], closed: true }); cur = null; break; }
-        case 'S': case 'f': case 'F': case 'f*': case 'B': case 'B*': flush(true); break;
-        case 's': case 'b': case 'b*': path.forEach(p => { if (p.pts.length > 2) p.closed = true; }); flush(true); break;
+        case 'S': flush(true, true); break;
+        case 's': if (cur && cur.pts.length > 2) cur.closed = true; flush(true, true); break;
+        // PDF fill implicitly closes each subpath, even without an explicit h.
+        case 'f': case 'F': case 'f*': case 'B': case 'B*': case 'b': case 'b*':
+          path.forEach(p => { if (p.pts.length > 2) p.closed = true; });
+          flush(true, /[Bb]/.test(t.op)); break;
         case 'n': flush(false); break;
         case 'Do': {
           const nm = a[a.length - 1]?.n, o = getObj(xo[nm]);
           if (o?.dict?.Subtype?.n === 'Form' && o.raw) {
             const fm = o.dict.Matrix ? o.dict.Matrix.map(Number) : [1, 0, 0, 1, 0, 0];
-            try { await run(await decoded(o), get(o.dict.Resources) || res, mulM(fm, ctm), depth + 1); } catch (e) { if (isHardError(e)) throw e; /* skip that form */ }
+            try { await run(await decoded(o), get(o.dict.Resources) || res, mulM(fm, ctm), depth + 1, fillWhite); } catch (e) { if (isHardError(e)) throw e; /* skip that form */ }
           }
           break;
         }
@@ -433,13 +448,18 @@ export async function importPDFVector(buf) {
   for (const c of contents) { const o = getObj(c); if (o?.raw) { try { data += '\n' + await decoded(o); } catch (e) { if (isHardError(e)) throw e; throw new Error('This PDF page uses a kind of compression that can not be opened here.'); } } }
   if (!data) throw new Error('This PDF page has no drawing in it.');
   await run(data, inherited('Resources'), [1, 0, 0, 1, 0, 0], 0);
-  // pt, y up -> mm, y down. Drop the page-sized frame rectangle some programs draw.
+  // pt, y up -> mm, y down. Drop only page-sized white fill backgrounds.
+  // A genuine cut rectangle may be the same size as the PDF page.
   if (!Array.isArray(box) || box.length !== 4 || !box.every(Number.isFinite)) throw badCoordinate();
   const H = box[3];
-  let mm = lines.map(l => ({ pts: l.pts.map(([x, y]) => [x * MM_PER_PT, (H - y) * MM_PER_PT]), closed: l.closed }));
-  const pw = (box[2] - box[0]) * MM_PER_PT, ph = (box[3] - box[1]) * MM_PER_PT;
-  mm = mm.filter(l => { if (!l.closed || l.pts.length !== 4) return true; const xs = l.pts.map(p => p[0]), ys = l.pts.map(p => p[1]); return !(Math.max(...xs) - Math.min(...xs) > pw * 0.98 && Math.max(...ys) - Math.min(...ys) > ph * 0.98); });
-  mm = joinOpen(mm.map(l => ({ pts: dedupePts(l.pts), closed: l.closed })), 0.01);
+  let mm = lines.map(l => ({ pts: l.pts.map(([x, y]) => [x * ptToMM, (H - y) * ptToMM]), closed: l.closed, whiteBackground: l.whiteBackground }));
+  const pw = (box[2] - box[0]) * ptToMM, ph = (box[3] - box[1]) * ptToMM;
+  mm = mm.filter(l => { if (!l.whiteBackground || !l.closed || l.pts.length !== 4) return true; const xs = l.pts.map(p => p[0]), ys = l.pts.map(p => p[1]); return !(Math.max(...xs) - Math.min(...xs) > pw * 0.98 && Math.max(...ys) - Math.min(...ys) > ph * 0.98); });
+  // Rotation is around the page for display. The final SVG is normalized to
+  // the artwork bounds, so a rotation around the origin gives the same
+  // relative geometry without needing the page-origin translation.
+  const turn = ([x, y]) => rotation === 90 ? [-y, x] : rotation === 180 ? [-x, -y] : rotation === 270 ? [y, -x] : [x, y];
+  mm = joinOpen(mm.map(l => ({ pts: dedupePts(l.pts.map(turn)), closed: l.closed })), 0.01);
   const r = linesToSvg(mm, 'Opened from a PDF file');
   if (!r) throw new Error('No drawn lines were found on page 1 of this PDF. It may only hold a picture: open the picture on the Picture tab to trace it.');
   return { ...r, notes: [], kind: 'pdf' };

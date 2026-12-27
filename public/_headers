@@ -12,6 +12,8 @@
   Cache-Control: public, max-age=31536000, immutable
 /project-bundle-*
   Cache-Control: public, max-age=31536000, immutable
+/vector-pdf-*
+  Cache-Control: public, max-age=31536000, immutable
 /playjob-*
   Cache-Control: public, max-age=31536000, immutable
 /fonts/*

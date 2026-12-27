@@ -83,6 +83,16 @@ try:
             page.locator('#wkSize').press('Tab')
             wait_preview(page)
             print('workshop',pixels,width(page),page.locator('#wkSizeLab').inner_text(),zipdownload(page),flush=True)
+            page.locator('#wkKind').select_option('drawerdivider')
+            assert page.locator('#wkSize').get_attribute('step')=='0.1'
+            for selector,value in [('#wkSize','260.5'),('#wkDrawerDepth','225.4'),('#wkDrawerHeight','42.5'),('#wkCount','4'),('#wkDrawerRows','3')]:
+                assert page.locator(selector).is_visible()
+                page.locator(selector).fill(value)
+            page.locator('#wkShape').select_option('dividerwidefront')
+            page.locator('#wkDrawerHeight').press('Tab')
+            wait_preview(page)
+            assert page.locator('#wkDrawerDepth').input_value()=='225.4'
+            print('drawer divider',pixels,lang,width(page),zipdownload(page),flush=True)
             # Keyboard tab semantics, on the same mobile layout and locale.
             selected=page.locator('#sourceTab-project')
             assert selected.get_attribute('aria-selected')=='true'

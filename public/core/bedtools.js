@@ -5,6 +5,7 @@
 import { pathToRings } from './svgimport.js';
 import { moveD } from './geom.js';
 import { numberRings } from './laserjob.js';
+import { sheetOperationIds } from './export-text.js';
 
 const f3 = v => +(+v).toFixed(3);
 const fmt1 = v => Math.round(v * 10) / 10;
@@ -30,7 +31,7 @@ function sideBySide(sheets, gap = 5) {
   let x = 0, H = 0; const parts = [];
   for (const s of sheets) {
     const h = headOf(s.svg); if (!h) continue;
-    parts.push(`<g transform="translate(${f3(x)} 0)">${stripMeta(h.body)}</g>`);
+    parts.push(`<g transform="translate(${f3(x)} 0)">${sheetOperationIds(stripMeta(h.body), parts.length)}</g>`);
     x += s.preview.Wmm + gap; H = Math.max(H, s.preview.Hmm);
   }
   const W = Math.max(1, x - gap);

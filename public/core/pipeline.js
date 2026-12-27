@@ -8,6 +8,7 @@ import { rasterizePaths, moveD, circleD, ellipseD, roundRectD, parsePath, flatte
 function vecLen(ds) { let L = 0; for (const d of ds) for (const r of flatten(parsePath(d), 0.05)) for (let i = 0; i < r.length; i++) { const p = r[i], q = r[(i + 1) % r.length]; L += Math.hypot(q[0] - p[0], q[1] - p[1]); } return L; }
 
 import { centerLines, linesToPath } from './centerline.js';
+import { sheetOperationIds } from './export-text.js';
 
 export const DEFAULTS = {
   mode: 'engrave', threshold: 'auto', invert: false, blurMM: 0, minSpeckMM2: 0.5, fillHolesMM2: 0,
@@ -346,7 +347,7 @@ export function build(input, opts) {
   if (o.mode === 'layered' && sheets.length) {
     // combined file with all layers side by side
     const gap = 5;
-    const parts = sheets.map((s, i) => `<g transform="translate(${fmt(i * (Wmm + gap))} 0)">${inner(s.preview)}</g>`);
+    const parts = sheets.map((s, i) => `<g transform="translate(${fmt(i * (Wmm + gap))} 0)">${sheetOperationIds(inner(s.preview), i)}</g>`);
     const totalW = sheets.length * Wmm + (sheets.length - 1) * gap;
     result.combined = wrap(totalW, Hmm, parts.join(''));
   }

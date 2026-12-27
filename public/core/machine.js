@@ -2,6 +2,7 @@
 // and GRBL G-code (LaserGRBL, the machine's memory card, or straight over a USB cable).
 // Pure JS, works in the browser and in Node. (c) Doctor Saleem Andraws.
 import { pathToRings } from './svgimport.js';
+import { xmlAttr } from './export-text.js';
 
 // Starting points for 3 mm plywood. Every wood burns differently: test on a scrap first.
 export const MACHINES = {
@@ -16,7 +17,7 @@ export const MACHINES = {
 };
 
 const f3 = v => +(+v).toFixed(3);
-const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+const esc = xmlAttr;
 
 // Everything a sheet will burn, in mm with y down (as in the SVG).
 // res is the app's result; sheet one of res.sheets.

@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import { LEGACY_STORAGE_KEYS, clearLegacyStorage } from '../public/core/legacy-storage.js';
+import { JSDOM } from 'jsdom';
+const w = new JSDOM('', { url: 'https://example.test/' }).window;
+for (const k of LEGACY_STORAGE_KEYS) w.localStorage.setItem(k, 'old design or preference');
+w.localStorage.setItem('laser-dashboard-mode', 'workshop');
+w.localStorage.setItem('unrelated-app-data', 'must survive');
+w.localStorage.setItem('laser-other-app', 'also survives');
+w.sessionStorage.setItem('laser-svg-maker-v1', 'current session design');
+clearLegacyStorage(w.localStorage);
+for (const k of LEGACY_STORAGE_KEYS) assert.equal(w.localStorage.getItem(k), null, k);
+assert.equal(w.localStorage.getItem('laser-dashboard-mode'), 'workshop');
+assert.equal(w.localStorage.getItem('unrelated-app-data'), 'must survive');
+assert.equal(w.localStorage.getItem('laser-other-app'), 'also survives');
+assert.equal(w.sessionStorage.getItem('laser-svg-maker-v1'), 'current session design');
+w.close();console.log('PASS only known legacy localStorage keys removed; dashboard, unrelated and session data preserved');

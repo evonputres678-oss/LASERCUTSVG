@@ -4,6 +4,7 @@ import { build, marginMM, withDefaults } from './pipeline.js';
 import { moveD, circleD } from './geom.js';
 import { bboxOf } from './text.js';
 import { packParts, placePaths, pathLength } from './templates.js';
+import { xmlComment, sheetOperationIds } from './export-text.js';
 // closed outlines only (open cut lines, like a puzzle's inside lines, are not a piece's area)
 const closedOnly = d => (String(d || '').match(/M[^M]*/g) || []).filter(p => /[Zz]\s*$/.test(p)).join('');
 
@@ -72,7 +73,7 @@ export function finishProject(raw, opts) {
   };
   if (sheets.length > 1) {
     const gap = 10, W = o.bed.w;
-    const body = sheets.map((s, i) => `<g transform="translate(${fmt(i * (W + gap))} 0)">${inner(s.preview)}</g>`).join('');
+    const body = sheets.map((s, i) => `<g transform="translate(${fmt(i * (W + gap))} 0)">${sheetOperationIds(inner(s.preview), i)}</g>`).join('');
     result.combined = wrap(sheets.length * W + (sheets.length - 1) * gap, o.bed.h, body);
   }
   return result;
@@ -89,7 +90,7 @@ function wrap(W, H, body, comment = '') {
   return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${fmt(W)}mm" height="${fmt(H)}mm" viewBox="0 0 ${fmt(W)} ${fmt(H)}">\n<title>Laser SVG Maker design</title>\n<desc>Made with Laser SVG Maker. Copyright (c) Doctor Saleem Andraws.</desc>\n<!-- Laser file: units mm. Red 0.1 mm stroke = cut, black fill = engrave, blue stroke = score. Engrave first, then cut.${comment} Made with Laser SVG Maker, (c) Doctor Saleem Andraws. -->\n${body}\n</svg>\n`;
 }
 function svgDoc(W, H, pv, labels) {
-  const list = labels?.length ? ' Parts: ' + labels.join(', ').replace(/--/g, '-') + '.' : '';
+  const list = labels?.length ? ' Parts: ' + xmlComment(labels.join(', ')) + '.' : '';
   return wrap(W, H, inner(pv), list);
 }
 export { circleD };

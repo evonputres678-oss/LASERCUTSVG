@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Laser SVG Maker: free laser cutting and engraving files (SVG, DXF, LightBurn)</title>
+<title>Laser SVG Maker: free laser cutting and engraving files (SVG, DXF, PDF, LightBurn)</title>
 <meta name="description" content="Free online maker of laser cutting and engraving files. Turn a picture, a name or an idea into an SVG, DXF, LightBurn or G-code file. Ready designs: Christmas ornaments, name signs, boxes, family trees, clocks and more, with Arabic, Kurdish, Sureth (Syriac) and English fonts. By Dr. Saleem Andraws.">
 <link rel="canonical" href="__LASERCUTSVG_ORIGIN__/">
 <meta name="robots" content="index, follow, max-image-preview:large">
@@ -100,6 +100,7 @@
     <span class="qlabel">Mine and tools</span>
     <button type="button" data-mine="fav" class="fav">My favourites</button>
     <button type="button" data-mine="recent" class="recent">Recently opened</button>
+    <button type="button" id="openEditable" title="Open a local editable project JSON file">Open editable project</button>
     <button type="button" data-copy class="copyt" title="Make the same design from any picture or link">Copy a design</button>
     <button type="button" data-free class="free" title="Free SVG files inside the app, and links to free sites">Free designs</button>
     <button type="button" data-fonts class="fontsq" title="See every font with your own words">Fonts</button>
@@ -1306,22 +1307,28 @@ Sister</textarea>
 
         <div data-proj="workshop">
           <label>Make <select id="wkKind"></select></label>
-          <label data-wk="tokens trophy pantry pegdisplay labelrail cablekit tierdisplay">Style <select id="wkShape"></select></label>
-          <label data-wk="guestbook earrings tokens wine trophy wreath bowtie pegdisplay labelrail cablekit tierdisplay"><span data-wk="guestbook">Names on the front (empty: none)</span><span data-wk="earrings">Name at the top (empty: none)</span><span data-wk="tokens">Words on each token (empty: none)</span><span data-wk="wine">Name on the holder (empty: none)</span><span data-wk="trophy">Title</span><span data-wk="wreath">Name on the banner (empty: none)</span><span data-wk="bowtie">Initials</span><span data-wk="pegdisplay">Panel heading (empty: none)</span><span data-wk="labelrail">Holder title (empty: none)</span><span data-wk="cablekit">Comb heading (empty: none)</span><span data-wk="tierdisplay">Top brand sign (empty: none)</span>
+          <label data-wk="tokens trophy pantry pegdisplay labelrail cablekit tierdisplay drawerdivider">Style <select id="wkShape"></select></label>
+          <label data-wk="guestbook earrings tokens wine trophy wreath bowtie pegdisplay labelrail cablekit tierdisplay drawerdivider"><span data-wk="guestbook">Names on the front (empty: none)</span><span data-wk="earrings">Name at the top (empty: none)</span><span data-wk="tokens">Words on each token (empty: none)</span><span data-wk="wine">Name on the holder (empty: none)</span><span data-wk="trophy">Title</span><span data-wk="wreath">Name on the banner (empty: none)</span><span data-wk="bowtie">Initials</span><span data-wk="pegdisplay">Panel heading (empty: none)</span><span data-wk="labelrail">Holder title (empty: none)</span><span data-wk="cablekit">Comb heading (empty: none)</span><span data-wk="tierdisplay">Top brand sign (empty: none)</span><span data-wk="drawerdivider">Widthwise divider names, comma separated (optional)</span>
             <input type="text" id="wkLine1" dir="auto"></label>
-          <label data-wk="guestbook wine trophy pegdisplay labelrail cablekit tierdisplay"><span data-wk="guestbook">Small line under it (empty: none)</span><span data-wk="wine">Second line (empty: none)</span><span data-wk="trophy">Name</span><span data-wk="pegdisplay">Panel subtitle (empty: none)</span><span data-wk="labelrail">Small line on each insert (empty: none)</span><span data-wk="cablekit">Small line on each tag (empty: none)</span><span data-wk="tierdisplay">Small line on brand sign (empty: none)</span>
+          <label data-wk="guestbook wine trophy pegdisplay labelrail cablekit tierdisplay drawerdivider"><span data-wk="guestbook">Small line under it (empty: none)</span><span data-wk="wine">Second line (empty: none)</span><span data-wk="trophy">Name</span><span data-wk="pegdisplay">Panel subtitle (empty: none)</span><span data-wk="labelrail">Small line on each insert (empty: none)</span><span data-wk="cablekit">Small line on each tag (empty: none)</span><span data-wk="tierdisplay">Small line on brand sign (empty: none)</span><span data-wk="drawerdivider">Depthwise divider names, comma separated (optional)</span>
             <input type="text" id="wkLine2" dir="auto"></label>
           <label data-wk="picks pantry trophy labelrail cablekit tierdisplay"><span data-wk="picks">One word or name for each pick, with commas between them</span><span data-wk="pantry">One word for each label, with commas between them</span><span data-wk="trophy">Year or small line (empty: none)</span><span data-wk="labelrail">One name per insert, separated by commas or new lines</span><span data-wk="cablekit">Cable names, separated by commas or new lines</span><span data-wk="tierdisplay">Shelf labels, separated by commas or new lines</span>
             <textarea id="wkList" rows="3" dir="auto"></textarea></label>
-          <label data-wk="guestbook tokens wreath pegdisplay labelrail cablekit tierdisplay"><span id="wkCountLab">How many</span> <input type="number" id="wkCount" min="0" max="80" value="30"></label>
+          <label data-wk="guestbook tokens wreath pegdisplay labelrail cablekit tierdisplay drawerdivider"><span id="wkCountLab">How many</span> <input type="number" id="wkCount" min="0" max="80" value="30"></label>
           <label><span id="wkSizeLab">Size (mm)</span> <input type="number" id="wkSize" min="24" max="390" value="260"></label>
+          <div class="grid2" data-wk="drawerdivider">
+            <label>Inside drawer depth (mm)<input id="wkDrawerDepth" type="number" step="0.1" min="100" max="360" value="220"></label>
+            <label>Divider height (mm)<input id="wkDrawerHeight" type="number" step="0.1" min="25" max="90" value="45"></label>
+            <label>Rows<input id="wkDrawerRows" type="number" min="2" max="6" value="3"></label>
+          </div>
           <div class="grid2">
             <label>Font <select id="wkFont" class="font-list"></select></label>
-            <label data-wk="guestbook wine trophy pegdisplay labelrail cablekit tierdisplay">Second font <select id="wkFont2" class="font-list"></select></label>
+            <label data-wk="guestbook wine trophy pegdisplay labelrail cablekit tierdisplay drawerdivider">Second font <select id="wkFont2" class="font-list"></select></label>
           </div>
           <p class="hint" data-wk="pegdisplay labelrail">Measure your sheet thickness and kerf under Material and fit. These designs calculate the slots automatically from those measurements.</p>
           <p class="hint" data-wk="cablekit">For loose low-voltage data leads only. Measure the largest cable jacket diameter and leave slack. Use soft ties on the tags; never clamp a cable.</p>
           <p class="hint" data-wk="tierdisplay">Choose your display width and levels. Place only lightweight crafts on a flat stable surface. Test slot fit using measured material thickness and kerf.</p>
+          <p class="hint" data-wk="drawerdivider">Measure the narrowest inside width and depth at the drawer floor, and choose a divider height that lets the drawer close. The drawer supplies the bottom and outer walls.</p>
           <p class="hint">Our own designs, made in the app, from idea lists on laser blogs (no file or picture copied). Leave a line empty and it is left out.</p>
         </div>
 
@@ -2088,11 +2095,14 @@ Alqosh</textarea>
         <div class="menu">
           <button id="saveLbrn" disabled title="A LightBurn project with the engrave, score and cut layers already set">LightBurn file</button>
           <button id="saveDxf" disabled title="DXF file for LightBurn, LaserGRBL, CAD and Silhouette Studio">DXF</button>
-          <button id="saveGcode" disabled title="G-code for LaserGRBL or LightBurn, ready to run">G-code</button>
+          <button id="savePdf" disabled title="Printable vector PDF at actual size; photo engraving is not supported">PDF layout</button>
+          <button id="savePdfAll" disabled hidden title="All separate material sheets in a single printable PDF">PDF all sheets</button>
+          <button id="saveGcode" disabled title="G-code for compatible GRBL machines; verify your settings first">G-code</button>
           <button id="sendLaser" disabled title="Send the job to the laser over a USB cable">Send to laser</button>
           <button id="playJob" disabled title="Watch the order the laser burns and cuts this design, faster than real time">Play the job</button>
           <button id="copySvg" disabled title="Copy the SVG file to paste into your laser software">Copy SVG</button>
           <button id="saveCopy" disabled title="Keep this design under My designs to open and change later">Save a copy</button>
+          <button type="button" id="downloadEditable" disabled title="Download editable design settings as a local JSON file">Download editable project (.json)</button>
           <button id="reuseDesign" disabled title="Use this design as a picture inside a project: a frame, an ornament, a heart, a tag or a map">Use in a new design</button>
         </div>
       </details>
@@ -2100,12 +2110,15 @@ Alqosh</textarea>
       <details class="dlhelp" id="dlHelp">
         <summary>Which file do I need?</summary>
         <dl>
-          <dt>SVG</dt><dd>Works in LightBurn, LaserGRBL, xTool Creative Space, Inkscape and most laser software. Red lines are cut, black areas are engraved, blue lines are scored.</dd>
-          <dt>LightBurn file (.lbrn2)</dt><dd>Opens in LightBurn with the cut, score and engrave layers already made, with the speed and power you chose.</dd>
+          <dt>SVG</dt><dd>Common vector exchange format. Red lines are cut, black areas are engraved, and blue lines are scored. Verify size and operations after importing.</dd>
+          <dt>LightBurn file (.lbrn2)</dt><dd>LightBurn project format with cut, score and engrave layers and your chosen settings. Review the layers and machine profile before running.</dd>
           <dt>DXF</dt><dd>Lines only, for CAD programs, LaserGRBL and Silhouette Studio. Best for cut-only designs.</dd>
-          <dt>G-code</dt><dd>Ready to run on GRBL lasers like the Atomstack X20 Pro, from LaserGRBL or LightBurn. It uses the laser, speed and power you chose under Make it.</dd>
+          <dt>Editable project (.json)</dt><dd>Open this file again in Laser SVG Maker to change the design. Supports names and built-in shapes, ornaments, mandalas, trees, boxes, frames and selected workshop designs. Pictures, imported shapes, manual part changes and split arrangements are not included. Use SVG or ZIP for those.</dd>
+          <dt>Project privacy</dt><dd>Editable files include design text, bed size and material-fit settings, but not machine power, speed, account, pictures or job notes. Save the file yourself; nothing is uploaded.</dd>
+          <dt>PDF layout</dt><dd>Printable vector drawing at actual size (100%). Use PDF all sheets for one page per material sheet. Not a machine job and does not include photo engraving.</dd>
+          <dt>G-code</dt><dd>For compatible GRBL lasers. Check the machine profile, bed, origin, material, speed and power before running; test a small scrap first.</dd>
         </dl>
-        <p class="hint">Not sure? Download the SVG: almost every laser program opens it.</p>
+        <p class="hint">Not sure? Download SVG first and verify its dimensions in your laser software.</p>
       </details>
     </div>
     <div class="pvwrap" id="pvwrap">
@@ -2153,8 +2166,10 @@ Alqosh</textarea>
           <button type="button" class="small ghost" id="driveOff" hidden>Disconnect</button>
         </div>
       </details>
+      <input type="file" id="editableFile" accept=".json,application/json" hidden>
       <details id="myBox" class="mine" hidden>
         <summary>My designs <span class="muted" id="myCount"></span></summary>
+        <p class="hint">Saved copies stay until this tab closes. For supported designs, download an editable project file to keep it outside this browser session.</p>
         <ul id="myList"></ul>
       </details>
 
