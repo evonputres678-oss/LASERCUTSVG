@@ -1,6 +1,8 @@
 # LASERCUTSVG — Laser SVG Maker V2
 
-Standalone development copy of Laser SVG Maker. The original artwork and author attribution remain intact. V2 is configured for a separate Cloudflare Worker and does not deploy to the original domain.
+**Live site:** [LASERCUTSVG at Saleem Studio](https://lasercutsvg.saleemstudio.workers.dev/)
+
+Original Laser SVG Maker by Dr. Saleem Andraws. This development copy is configured for a separate Cloudflare Worker and does not deploy to the original domain.
 
 See [V2 release and deployment](DEPLOYMENT.md) for the new features, testing and free-hosting setup.
 

@@ -2,6 +2,8 @@
 
 This is a **separate website** for the new repository. The existing site and its Cloudflare resources are not touched.
 
+Production: [LASERCUTSVG at Saleem Studio](https://lasercutsvg.saleemstudio.workers.dev/). Cloudflare Workers Builds is connected directly to the GitHub repository, using production branch main, root directory /, and deploy command npx wrangler deploy. No second deployment workflow needs to be configured.
+
 ## Included improvements
 
 - 895 ready-design presets (50 new), editable with the original vector generators; all new designs have a preview thumbnail, dimensions and production metadata.
@@ -29,7 +31,7 @@ This is a **separate website** for the new repository. The existing site and its
 
 ## Publish from GitHub on Cloudflare
 
-The preferred setup is the existing GitHub Actions workflow in this new repository:
+The live site already uses Cloudflare Workers Builds directly. The GitHub Actions workflow below is an alternative for a separately configured account, not a second deployment path:
 
 1. In the new repository, open **Settings → Secrets and variables → Actions**.
 2. Add a Cloudflare API token scoped to the new Worker, and your Cloudflare Account ID, as **repository secrets**:
