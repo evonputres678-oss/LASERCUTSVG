@@ -70,6 +70,16 @@ try:
         page.locator("[data-shf='eng']").click()
         ids = page.locator("#shGrid [data-scid].shopen").evaluate_all("els=>els.map(e=>e.dataset.scid)")
         assert ids and all("e" in meta[i][4] or "p" in meta[i][4] for i in ids), ids
+        for filt, predicate in [
+            ("sheet1", lambda m:m[3]==1), ("sheetmany", lambda m:m[3]>1),
+            ("engonly", lambda m:("e" in m[4] or "p" in m[4]) and "c" not in m[4] and "s" not in m[4]),
+            ("score", lambda m:"s" in m[4]),
+        ]:
+            page.locator(f"[data-shf='{filt}']").click()
+            ids=page.locator("#shGrid [data-scid].shopen").evaluate_all("els=>els.map(e=>e.dataset.scid)")
+            assert ids and all(predicate(meta[i]) for i in ids), (filt, ids)
+        page.locator("[data-shf='score']").click()
+        page.locator("[data-shf='eng']").click()
         assert page.locator("#shMetaStatus").is_hidden()
         # Original prep guidance expands natively, including at a narrow width.
         page.set_viewport_size({"width": 320, "height": 844})
@@ -80,7 +90,7 @@ try:
         assert prep.locator("p").is_visible() and "test finger joints" in prep.locator("p").inner_text()
         assert page.evaluate("document.documentElement.scrollWidth") <= 320
         assert not errors, errors
-        print("PASS HTTP failure, invalid response, retry, mobile browsing, dialog recovery, precise cut/engraving filters")
+        print("PASS HTTP failure, invalid response, retry, mobile browsing, dialog recovery, precise cut/engraving/scoring and preset-sheet filters")
         browser.close()
 finally:
     server.terminate()

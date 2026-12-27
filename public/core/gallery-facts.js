@@ -20,14 +20,18 @@ export function parseGalleryFacts(value) {
 export function galleryFactMatches(m, filter) {
   if (!filter) return true;
   if (!m) return false;
-  const [w,h,parts,,does,secs] = m, size = Math.max(w,h);
+  const [w,h,parts,sheets,does,secs] = m, size = Math.max(w,h);
   switch (filter) {
     case 'quick': return secs < 900 && !does.includes('p');
     case 'one': return parts === 1;
     case 'parts': return parts > 1;
+    case 'sheet1': return sheets === 1;
+    case 'sheetmany': return sheets > 1;
     // A score line or photo/area engraving is not "cut only".
     case 'cut': return does === 'c';
     case 'eng': return does.includes('e') || does.includes('p');
+    case 'engonly': return /[ep]/.test(does) && !/[cs]/.test(does);
+    case 'score': return does.includes('s');
     case 'small': return size < 150;
     case 'big': return size > 250;
     default: return true;

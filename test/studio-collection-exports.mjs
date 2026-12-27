@@ -5,10 +5,14 @@
 import assert from 'node:assert/strict';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
-import { GALLERY, NEW_COLLECTION_IDS, NEXT_COLLECTION_IDS, MORNING_COLLECTION_IDS, LATE_COLLECTION_IDS, STUDIO_IDS, FRESH_IDS } from '../public/core/gallery.js';
+import { GALLERY, NEW_COLLECTION_IDS, NEXT_COLLECTION_IDS, MORNING_COLLECTION_IDS, LATE_COLLECTION_IDS, FINAL_COLLECTION_IDS, STUDIO_IDS, FRESH_IDS } from '../public/core/gallery.js';
 import { WAVE_A } from '../public/core/gallery-wave-a.js';
 import { WAVE_B } from '../public/core/gallery-wave-b.js';
 import { PATTERN_WAVE } from '../public/core/gallery-wave-patterns.js';
+import { LOOM_ITEMS } from '../public/core/gallery-loom.js';
+import { WAVE_B_FINAL } from '../public/core/gallery-wave-b-final.js';
+import { WAVE_A_FINAL } from '../public/core/gallery-wave-a-final.js';
+import { PATTERN_WAVE_SEVENTH } from '../public/core/gallery-wave-patterns-seventh.js';
 import { DIVIDER_ITEMS } from '../public/core/gallery-divider.js';
 import { PATTERN_WAVE_SIXTH } from '../public/core/gallery-wave-patterns-sixth.js';
 import { WAVE_A_CELEBRATIONS } from '../public/core/gallery-wave-a-celebrations.js';
@@ -21,8 +25,8 @@ import { WAVE_B_NEXT } from '../public/core/gallery-wave-b-next.js';
 import { WAVE_A_NEXT } from '../public/core/gallery-wave-a-next.js';
 import { PATTERN_WAVE_NEXT } from '../public/core/gallery-wave-patterns-next.js';
 import { CABLE_ITEMS } from '../public/core/gallery-cable.js';
-const overridesById = new Map([...WAVE_A,...WAVE_B,...PATTERN_WAVE,...WAVE_A_NEXT,...PATTERN_WAVE_NEXT,...WAVE_A_MORNING,...WAVE_B_NEXT,...PATTERN_WAVE_FIFTH,...WAVE_A_CELEBRATIONS,...WAVE_B_LATE,...PATTERN_WAVE_SIXTH].map(row => [row[2],row[4]]));
-for(const item of [...GEOMETRY_ITEMS,...CABLE_ITEMS,...RISER_ITEMS,...DIVIDER_ITEMS]) overridesById.set(item.id,item.set);
+const overridesById = new Map([...WAVE_A,...WAVE_B,...PATTERN_WAVE,...WAVE_A_NEXT,...PATTERN_WAVE_NEXT,...WAVE_A_MORNING,...WAVE_B_NEXT,...PATTERN_WAVE_FIFTH,...WAVE_A_CELEBRATIONS,...WAVE_B_LATE,...PATTERN_WAVE_SIXTH,...WAVE_A_FINAL,...PATTERN_WAVE_SEVENTH,...WAVE_B_FINAL].map(row => [row[2],row[4]]));
+for(const item of [...GEOMETRY_ITEMS,...CABLE_ITEMS,...RISER_ITEMS,...DIVIDER_ITEMS,...LOOM_ITEMS]) overridesById.set(item.id,item.set);
 
 const pub = fileURLToPath(new URL('../public/', import.meta.url));
 const all = GALLERY.flatMap(sec => sec.items.map(it => ({ sec, it })));
@@ -107,7 +111,7 @@ const auditIds = process.env.AUDIT_IDS?.split(',').map(v => v.trim()).filter(Boo
 if (auditIds) for (const id of auditIds) assert.ok(all.some(({it}) => it.id === id), 'unknown audit preset '+id);
 const selected = (auditIds
   ? all.filter(({it}) => auditIds.includes(it.id))
-  : newItems.filter(({it}) => (process.env.WAVE === 'late' ? LATE_COLLECTION_IDS : process.env.WAVE === 'morning' ? MORNING_COLLECTION_IDS : process.env.WAVE === 'next' ? NEXT_COLLECTION_IDS : NEW_COLLECTION_IDS).includes(it.id))
+  : newItems.filter(({it}) => (process.env.WAVE === 'final' ? FINAL_COLLECTION_IDS : process.env.WAVE === 'late' ? LATE_COLLECTION_IDS : process.env.WAVE === 'morning' ? MORNING_COLLECTION_IDS : process.env.WAVE === 'next' ? NEXT_COLLECTION_IDS : NEW_COLLECTION_IDS).includes(it.id))
 ).filter((_, i) => i % shards === shard);
 for (const { sec, it } of selected) {
   $('#openGallery').click();

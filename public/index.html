@@ -1307,14 +1307,14 @@ Sister</textarea>
 
         <div data-proj="workshop">
           <label>Make <select id="wkKind"></select></label>
-          <label data-wk="tokens trophy pantry pegdisplay labelrail cablekit tierdisplay drawerdivider">Style <select id="wkShape"></select></label>
-          <label data-wk="guestbook earrings tokens wine trophy wreath bowtie pegdisplay labelrail cablekit tierdisplay drawerdivider"><span data-wk="guestbook">Names on the front (empty: none)</span><span data-wk="earrings">Name at the top (empty: none)</span><span data-wk="tokens">Words on each token (empty: none)</span><span data-wk="wine">Name on the holder (empty: none)</span><span data-wk="trophy">Title</span><span data-wk="wreath">Name on the banner (empty: none)</span><span data-wk="bowtie">Initials</span><span data-wk="pegdisplay">Panel heading (empty: none)</span><span data-wk="labelrail">Holder title (empty: none)</span><span data-wk="cablekit">Comb heading (empty: none)</span><span data-wk="tierdisplay">Top brand sign (empty: none)</span><span data-wk="drawerdivider">Widthwise divider names, comma separated (optional)</span>
+          <label data-wk="tokens trophy pantry pegdisplay labelrail cablekit tierdisplay drawerdivider handloom">Style <select id="wkShape"></select></label>
+          <label data-wk="guestbook earrings tokens wine trophy wreath bowtie pegdisplay labelrail cablekit tierdisplay drawerdivider handloom"><span data-wk="guestbook">Names on the front (empty: none)</span><span data-wk="earrings">Name at the top (empty: none)</span><span data-wk="tokens">Words on each token (empty: none)</span><span data-wk="wine">Name on the holder (empty: none)</span><span data-wk="trophy">Title</span><span data-wk="wreath">Name on the banner (empty: none)</span><span data-wk="bowtie">Initials</span><span data-wk="pegdisplay">Panel heading (empty: none)</span><span data-wk="labelrail">Holder title (empty: none)</span><span data-wk="cablekit">Comb heading (empty: none)</span><span data-wk="tierdisplay">Top brand sign (empty: none)</span><span data-wk="drawerdivider">Widthwise divider names, comma separated (optional)</span><span data-wk="handloom">Loom frame name (empty: none)</span>
             <input type="text" id="wkLine1" dir="auto"></label>
-          <label data-wk="guestbook wine trophy pegdisplay labelrail cablekit tierdisplay drawerdivider"><span data-wk="guestbook">Small line under it (empty: none)</span><span data-wk="wine">Second line (empty: none)</span><span data-wk="trophy">Name</span><span data-wk="pegdisplay">Panel subtitle (empty: none)</span><span data-wk="labelrail">Small line on each insert (empty: none)</span><span data-wk="cablekit">Small line on each tag (empty: none)</span><span data-wk="tierdisplay">Small line on brand sign (empty: none)</span><span data-wk="drawerdivider">Depthwise divider names, comma separated (optional)</span>
+          <label data-wk="guestbook wine trophy pegdisplay labelrail cablekit tierdisplay drawerdivider handloom"><span data-wk="guestbook">Small line under it (empty: none)</span><span data-wk="wine">Second line (empty: none)</span><span data-wk="trophy">Name</span><span data-wk="pegdisplay">Panel subtitle (empty: none)</span><span data-wk="labelrail">Small line on each insert (empty: none)</span><span data-wk="cablekit">Small line on each tag (empty: none)</span><span data-wk="tierdisplay">Small line on brand sign (empty: none)</span><span data-wk="drawerdivider">Depthwise divider names, comma separated (optional)</span><span data-wk="handloom">Loom lower rail words (empty: none)</span>
             <input type="text" id="wkLine2" dir="auto"></label>
           <label data-wk="picks pantry trophy labelrail cablekit tierdisplay"><span data-wk="picks">One word or name for each pick, with commas between them</span><span data-wk="pantry">One word for each label, with commas between them</span><span data-wk="trophy">Year or small line (empty: none)</span><span data-wk="labelrail">One name per insert, separated by commas or new lines</span><span data-wk="cablekit">Cable names, separated by commas or new lines</span><span data-wk="tierdisplay">Shelf labels, separated by commas or new lines</span>
             <textarea id="wkList" rows="3" dir="auto"></textarea></label>
-          <label data-wk="guestbook tokens wreath pegdisplay labelrail cablekit tierdisplay drawerdivider"><span id="wkCountLab">How many</span> <input type="number" id="wkCount" min="0" max="80" value="30"></label>
+          <label data-wk="guestbook tokens wreath pegdisplay labelrail cablekit tierdisplay drawerdivider handloom"><span id="wkCountLab">How many</span> <input type="number" id="wkCount" min="0" max="80" value="30"></label>
           <label><span id="wkSizeLab">Size (mm)</span> <input type="number" id="wkSize" min="24" max="390" value="260"></label>
           <div class="grid2" data-wk="drawerdivider">
             <label>Inside drawer depth (mm)<input id="wkDrawerDepth" type="number" step="0.1" min="100" max="360" value="220"></label>
@@ -1323,12 +1323,13 @@ Sister</textarea>
           </div>
           <div class="grid2">
             <label>Font <select id="wkFont" class="font-list"></select></label>
-            <label data-wk="guestbook wine trophy pegdisplay labelrail cablekit tierdisplay drawerdivider">Second font <select id="wkFont2" class="font-list"></select></label>
+            <label data-wk="guestbook wine trophy pegdisplay labelrail cablekit tierdisplay drawerdivider handloom">Second font <select id="wkFont2" class="font-list"></select></label>
           </div>
           <p class="hint" data-wk="pegdisplay labelrail">Measure your sheet thickness and kerf under Material and fit. These designs calculate the slots automatically from those measurements.</p>
           <p class="hint" data-wk="cablekit">For loose low-voltage data leads only. Measure the largest cable jacket diameter and leave slack. Use soft ties on the tags; never clamp a cable.</p>
           <p class="hint" data-wk="tierdisplay">Choose your display width and levels. Place only lightweight crafts on a flat stable surface. Test slot fit using measured material thickness and kerf.</p>
           <p class="hint" data-wk="drawerdivider">Measure the narrowest inside width and depth at the drawer floor, and choose a divider height that lets the drawer close. The drawer supplies the bottom and outer walls.</p>
+          <p class="hint" data-wk="handloom">Use only gentle tension with soft yarn. Measure material and kerf, then sand and round every yarn-contact edge before weaving.</p>
           <p class="hint">Our own designs, made in the app, from idea lists on laser blogs (no file or picture copied). Leave a line empty and it is left out.</p>
         </div>
 

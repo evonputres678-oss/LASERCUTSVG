@@ -82,7 +82,7 @@ import { startI18n, english, tr, currentLang } from './core/i18n.js';
 import { inTelegram, startTelegram, sendToTelegram } from './core/telegram.js';
 import { setDriveConfig, driveReady, disconnectDrive, saveToDrive, pickFromDrive } from './core/drive.js';
 // bump when ready-design pictures change, so phones fetch the new ones at once
-const GAL_V = 'v2-4';
+const GAL_V = 'v2-5';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -178,6 +178,24 @@ function matchFont(sel, text) {
   if (!listHas(sel, ok[0])) setLazy(sel, fontOptions, ok[0]);
   else sel.value = ok[0];
 }
+// Native text/number inputs emit input while editing, then change again on
+// blur. If that exact value already requested the current revision, rebuilding
+// on blur can disable a ready Download between pointerdown and click. Track
+// only native deferred-change fields; selectors, checkboxes, synthetic events
+// and actual new values retain their normal change handlers.
+const processedNativeInput = new WeakMap();
+const deferredChangeField = el => !!el && !el.readOnly && (el.tagName === 'TEXTAREA' ||
+  (el.tagName === 'INPUT' && ['text', 'search', 'url', 'email', 'tel', 'number'].includes(el.type)));
+function rememberNativeInput(e) {
+  if (e.isTrusted && deferredChangeField(e.target)) processedNativeInput.set(e.target, { value: e.target.value, revision: inputRevision });
+}
+function redundantNativeChange(e) {
+  const el = e.target;
+  if (!e.isTrusted || !deferredChangeField(el)) return false;
+  const prior = processedNativeInput.get(el);
+  processedNativeInput.delete(el); // consume one blur/change, never a later edit
+  return !!prior && prior.value === el.value && prior.revision === inputRevision;
+}
 function addLine(text = '', font = 'syriac', size = 100) {
   const node = $('#lineTpl').content.firstElementChild.cloneNode(true);
   const lang = document.getElementById('lang')?.value || '';
@@ -186,7 +204,8 @@ function addLine(text = '', font = 'syriac', size = 100) {
   $('.ldel', node).onclick = () => { node.remove(); changed(); };
   $('.lfontpick', node).onclick = () => openFontPicker($('.lfont', node), $('.ltext', node).value);
   $('.ltext', node).addEventListener('input', () => matchFont($('.lfont', node), $('.ltext', node).value));
-  node.addEventListener('input', changed); node.addEventListener('change', changed);
+  node.addEventListener('input', e => { changed(); rememberNativeInput(e); });
+  node.addEventListener('change', e => { if (!redundantNativeChange(e)) changed(); });
   $('#lines').append(node);
 }
 function getLines() {
@@ -1298,8 +1317,21 @@ function redo() { if (!hist.future.length) return; hist.past.push(hist.last || s
 // File input events are also delivered before validation/decoding finishes.
 // Their own handlers rebuild only after accepting the file; do not interrupt
 // the current valid preview or do duplicate work on a failed/slow selection.
-$('#panel').addEventListener('input', e => { if (e.target.type === 'file' || e.target.closest('#lines')) return; lastChangeId = e.target.id || ''; if (e.target.closest('[data-norebuild]')) { persist(); return; } if (e.target.id === 'border' || e.target.id === 'autoThr') refreshVisibility(); changed(); });
-$('#panel').addEventListener('change', e => { if (e.target.type === 'file' || e.target.closest('#lines')) return; lastChangeId = e.target.id || ''; if (e.target.closest('[data-norebuild]')) { persist(); return; } if (e.target.tagName === 'SELECT' && !e.target.matches('.lfont, .font-list')) fillNames(); refreshVisibility(); changed(); });
+$('#panel').addEventListener('input', e => {
+  if (e.target.type === 'file' || e.target.closest('#lines')) return;
+  lastChangeId = e.target.id || '';
+  if (e.target.closest('[data-norebuild]')) { persist(); return; }
+  if (e.target.id === 'border' || e.target.id === 'autoThr') refreshVisibility();
+  changed(); rememberNativeInput(e);
+});
+$('#panel').addEventListener('change', e => {
+  if (e.target.type === 'file' || e.target.closest('#lines')) return;
+  if (redundantNativeChange(e)) return;
+  lastChangeId = e.target.id || '';
+  if (e.target.closest('[data-norebuild]')) { persist(); return; }
+  if (e.target.tagName === 'SELECT' && !e.target.matches('.lfont, .font-list')) fillNames();
+  refreshVisibility(); changed();
+});
 
 // ---------- copies on the bed and splitting big designs (applied after the design is made) ----------
 function bedApply(res) {
@@ -2976,7 +3008,7 @@ function retryGalleryFacts() {
   refreshGalleryFacts();
 }
 window.addEventListener('online', () => { if (galMetaState === 'failed') retryGalleryFacts(); });
-const GAL_FILTERS = { quick: 'Quick (under 15 min)', one: 'One piece', parts: 'Pieces that fit together', cut: 'Cut only', eng: 'With engraving', small: 'Small (under 15 cm)', big: 'Big (over 25 cm)' };
+const GAL_FILTERS = { quick: 'Quick (under 15 min)', one: 'One piece', parts: 'Pieces that fit together', sheet1: 'One sheet (preset)', sheetmany: 'Multiple sheets (preset)', cut: 'Cut only', eng: 'With engraving', engonly: 'Engraving only', score: 'With scoring', small: 'Small (under 15 cm)', big: 'Big (over 25 cm)' };
 const GAL_SORTS = { '': 'Usual order', quick: 'Quickest first', small: 'Smallest first', easy: 'Easiest first' };
 function galPass(id) {
   return !GAL_META || galleryFactMatches(GAL_META[id], galFilter);
@@ -2988,9 +3020,9 @@ function galOrder(items) {
 }
 function metaHtml(id) {
   const m = GAL_META?.[id]; if (!m) return '';
-  const [w, h, parts, , does, secs, lv] = m;
+  const [w, h, parts, sheets, does, secs, lv] = m;
   const t = does.includes('p') ? '<span>Photo engrave</span>' : secs < 60 ? '<span title="Estimated time on reference material">under a minute</span>' : `<span title="Estimated time on reference material">≈ ${Math.round(secs / 60)} min</span>`;
-  return `<small class="gmeta lv-${lv}"><span>≈ ${(w / 10).toFixed(1)} × ${(h / 10).toFixed(1)} cm</span>${t}<span>Wood 3 mm</span><span>${parts > 1 ? `${parts} parts` : 'One piece'}</span></small>`;
+  return `<small class="gmeta lv-${lv}"><span>≈ ${(w / 10).toFixed(1)} × ${(h / 10).toFixed(1)} cm</span>${t}<span>Wood 3 mm</span><span>${parts > 1 ? `${parts} parts` : 'One piece'}</span><span title="Sheet count at preset settings">${sheets > 1 ? `${sheets} sheets` : 'One sheet'}</span></small>`;
 }
 const GAL_GROUPS = {
   christmas: ['xmas6', 'luna', 'xorn', 'xflat', 'tree2', 'xtrees3', 'xmas3d', 'xmas3', 'xmas4', 'xmas5', 'christmas', 'trees', 'xmasboxes', 'family', 'lamps'],
@@ -3730,7 +3762,7 @@ const EDITABLE_PROJECT_FIELDS = {
 };
 const EDITABLE_PROJECTS = new Set(Object.keys(EDITABLE_PROJECT_FIELDS));
 const EDITABLE_PROJECT_WORDS = new Set(['ornament','tree','tissue','jewelry','frame','box']);
-const EDITABLE_WORKSHOP_KINDS = new Set(['guestbook','earrings','tokens','picks','wine','trophy','wreath','bowtie','pantry','pegdisplay','labelrail','cablekit','tierdisplay','drawerdivider']);
+const EDITABLE_WORKSHOP_KINDS = new Set(['guestbook','earrings','tokens','picks','wine','trophy','wreath','bowtie','pantry','pegdisplay','labelrail','cablekit','tierdisplay','drawerdivider','handloom']);
 const EDITABLE_GEOMETRY = [
   'width', 'pieceMode', 'letterStyle', 'bedW', 'bedH', 'matT', 'slotMM', 'kerf',
   'cpCols', 'cpRows', 'cpGap', 'autoThr', 'threshold', 'traceStyle', 'curves',

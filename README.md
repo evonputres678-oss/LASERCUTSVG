@@ -10,6 +10,16 @@ See [V2 release and deployment](DEPLOYMENT.md) for the new features, testing and
 
 Turn a picture, a typed name (Sureth/Syriac, Arabic, Kurdish, English) or a short idea into an SVG that a laser cutter can use straight away.
 
+## Studio 2.5 highlights
+
+The ready-design gallery now offers **1,202 editable templates**, plus the separate free-shape collection. The final release adds 39 original templates for home, business, education, gifts, games, stencils and handcrafts, including eight independently drawn flowing motifs and an adjustable hand-weaving kit with coordinated frame, shuttle and comb. Use gentle tension with soft yarn, smooth yarn-contact edges, and test a scrap; these are digital designs, not strength-tested products.
+
+See the [final preparation notes](docs/STUDIO-FINAL-DESIGNS.md). Supported editable Workshop designs include the new weaving kit. Focused text and number edits no longer trigger a duplicate preview rebuild on download, and the PDF vector reader supports bounded standard ASCII85 and Flate filter chains. Every original template includes a rendered thumbnail and metadata. No physical fabrication or particular machine performance is guaranteed.
+
+## Finding a design by material sheets
+
+Gallery cards now show the estimated sheet count at preset settings. Filter for one or multiple sheets, cut-only, engraving-only, engraving or scoring. These are reference estimates, not a guarantee that a design fits your own stock or bed; adjust the project dimensions and inspect the actual layout before cutting.
+
 ## Studio 2.4 highlights
 
 The ready-design gallery now contains **1,163 editable templates** and the separate free-shape library. This release includes 56 new original projects for celebrations, education, crafts and home organization, 10 independently drawn heritage-inspired geometric motifs, and a measured drawer grid with adjustable width, depth, height, rows and columns. The drawer supplies its own bottom and walls; it is meant for lightweight dry items only. See [preparation notes](docs/STUDIO-LATE-DESIGNS.md) for material and fit reminders.

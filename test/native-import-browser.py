@@ -67,14 +67,15 @@ def payload(name, mime, data):
     return {'name': name, 'mimeType': mime, 'buffer': data if isinstance(data, bytes) else data.encode()}
 
 
-def vector_pdf():
+def vector_pdf(content=None, filters=b'/FlateDecode'):
     """Standards-shaped PDF with catalog, page tree, compressed stream and xref."""
-    content = zlib.compress(b'20 20 120 80 re S\n35 35 30 30 re S\n')
+    if content is None:
+        content = zlib.compress(b'20 20 120 80 re S\n35 35 30 30 re S\n')
     objects = [
         b'<< /Type /Catalog /Pages 2 0 R >>',
         b'<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
         b'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 150] /Resources << >> /Contents 4 0 R >>',
-        b'<< /Length ' + str(len(content)).encode() + b' /Filter /FlateDecode >>\nstream\n' + content + b'\nendstream',
+        b'<< /Length ' + str(len(content)).encode() + b' /Filter ' + filters + b' >>\nstream\n' + content + b'\nendstream',
     ]
     pdf = bytearray(b'%PDF-1.4\n%\xe2\xe3\xcf\xd3\n')
     offsets = [0]
@@ -114,6 +115,8 @@ valid = [
             + base64.b64encode(png).decode() + '"/></svg>'),
     payload('cad-shapes.dxf', 'application/dxf', dxf),
     payload('pdf-shapes.pdf', 'application/pdf', vector_pdf()),
+    *[payload(name + '.pdf', 'application/pdf', (root.parent / 'test' / 'samples' / (name + '.pdf')).read_bytes())
+      for name in ('reportlab-ascii85-vector', 'reportlab-ascii85-forms')],
 ]
 invalid = [
     (payload('empty.png', 'image/png', b''), 'empty'),
@@ -129,6 +132,14 @@ invalid = [
     (payload('broken.pdf', 'application/pdf',
              b'%PDF-1.4\n1 0 obj << /Type /Page /Contents 2 0 R >> endobj\n2 0 obj << /Length 100 >> stream\n'),
      'Truncated PDF'),
+    (payload('bad-ascii85.pdf', 'application/pdf', vector_pdf(b'!z~>', b'/ASCII85Decode')),
+     'Malformed PDF ASCII85'),
+    (payload('bad-flate-chain.pdf', 'application/pdf',
+             vector_pdf(base64.a85encode(zlib.compress(b'0 0 10 10 re S')[:-1]) + b'~>',
+                        b'[/ASCII85Decode /FlateDecode]')), 'Malformed PDF Flate'),
+    (payload('oversized-chain.pdf', 'application/pdf',
+             vector_pdf(base64.a85encode(zlib.compress(b' ' * (32*1024*1024+1))) + b'~>',
+                        b'[/A85 /Fl]')), 'too complex'),
     (payload('big.png', 'image/png', b'\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR' + (100000).to_bytes(4, 'big') * 2),
      'too large'),
 ]

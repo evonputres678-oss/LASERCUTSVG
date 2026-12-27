@@ -198,7 +198,7 @@ try:
         print('new measured drawer divider, every dependent field and SVG sheet matched',flush=True)
         # Remaining workshop kinds exercise both dynamic choice fields and
         # variants without a shape/count. Each must restore its own SVGs.
-        for kind in ['guestbook','earrings','tokens','picks','wine','trophy','wreath','bowtie','pantry','pegdisplay','labelrail','tierdisplay']:
+        for kind in ['guestbook','earrings','tokens','picks','wine','trophy','wreath','bowtie','pantry','pegdisplay','labelrail','tierdisplay','handloom']:
             a.locator('#wkKind').select_option(kind)
             if kind=='guestbook':set_field(a,'#wkCount','3')
             if kind=='tokens':set_field(a,'#wkCount','3')

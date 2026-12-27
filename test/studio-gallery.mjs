@@ -42,6 +42,10 @@ if (!process.argv.includes('--render')) {
     const m = [100,100,1,1,ops,30,'easy'];
     assert.equal(galleryFactMatches(m, 'cut'), ops === 'c');
     assert.equal(galleryFactMatches(m, 'eng'), /[ep]/.test(ops));
+    assert.equal(galleryFactMatches(m, 'engonly'), /[ep]/.test(ops) && !/[cs]/.test(ops));
+    assert.equal(galleryFactMatches(m, 'score'), ops.includes('s'));
+    assert.ok(galleryFactMatches(m,'sheet1') && !galleryFactMatches(m,'sheetmany'));
+    assert.ok(galleryFactMatches([100,100,1,2,ops,30,'easy'],'sheetmany'));
   }
   for (const { it } of newItems) {
     const m = meta[it.id];

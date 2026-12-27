@@ -93,6 +93,16 @@ try:
             wait_preview(page)
             assert page.locator('#wkDrawerDepth').input_value()=='225.4'
             print('drawer divider',pixels,lang,width(page),zipdownload(page),flush=True)
+            page.locator('#wkKind').select_option('handloom')
+            assert page.locator('#wkSize').get_attribute('min')=='120'
+            assert page.locator('#wkCount').get_attribute('max')=='32'
+            assert not page.locator('#wkDrawerDepth').is_visible()
+            page.locator('#wkShape').select_option('loomportrait')
+            page.locator('#wkSize').fill('170')
+            page.locator('#wkCount').fill('16')
+            page.locator('#wkCount').press('Tab')
+            wait_preview(page)
+            print('weaving frame',pixels,lang,width(page),zipdownload(page),flush=True)
             # Keyboard tab semantics, on the same mobile layout and locale.
             selected=page.locator('#sourceTab-project')
             assert selected.get_attribute('aria-selected')=='true'

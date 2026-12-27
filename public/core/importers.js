@@ -7,17 +7,20 @@ const MM_PER_PT = 25.4 / 72;
 // Explicit budgets for the browser-side drawing readers. Keep malformed
 // or impractically large files from turning a local import into a frozen tab.
 import { MAX_VECTOR_BYTES } from './image-import.js';
+import { ASCII85LimitError, decodePDFASCII85 } from './pdf-ascii85.js';
 export { MAX_VECTOR_BYTES };
 const MAX_PDF_DECODED = 32 * 1024 * 1024;
+const MAX_PDF_FILTERS = 8;
 const MAX_POINTS = 500_000;
 const MAX_OPEN_LINES = 20_000;
 const MAX_PDF_OPS = 500_000;
 const MAX_PDF_TOKENS = 1_500_000;
 class ImportLimitError extends Error {}
 class CoordinateError extends Error {}
+class PDFStreamError extends Error {}
 const badCoordinate = () => new CoordinateError('The drawing contains invalid or non-finite coordinates.');
 const tooComplex = () => new ImportLimitError('This drawing is too complex to open here. Simplify or split it first.');
-const isHardError = e => e instanceof ImportLimitError || e instanceof CoordinateError;
+const isHardError = e => e instanceof ImportLimitError || e instanceof CoordinateError || e instanceof PDFStreamError;
 const validPoint = p => p.length === 2 && p.every(Number.isFinite);
 function checkLines(lines) {
   let count = 0;
@@ -242,18 +245,34 @@ async function readBounded(stream, limit) {
   for (const c of chunks) { out.set(c, offset); offset += c.byteLength; }
   return out;
 }
-async function inflate(bytes) {
+async function inflate(bytes, limit, strict = false) {
   if (typeof DecompressionStream !== 'undefined') {
-    for (const kind of ['deflate', 'deflate-raw']) {
+    // A newly supported ASCII85 chain must not turn damaged zlib data into
+    // a partial drawing by falling back to raw/lenient decompression.
+    for (const kind of strict ? ['deflate'] : ['deflate', 'deflate-raw']) {
       try {
         const body = kind === 'deflate' ? bytes : bytes.subarray(2);
         const ds = new Blob([body]).stream().pipeThrough(new DecompressionStream(kind));
-        return await readBounded(ds, MAX_PDF_DECODED);
+        return await readBounded(ds, limit);
       } catch (e) { if (isHardError(e)) throw e; /* try next */ }
     }
   }
-  try { const z = await import('node:zlib'); return new Uint8Array(z.inflateSync(Buffer.from(bytes), { finishFlush: z.constants.Z_SYNC_FLUSH, maxOutputLength: MAX_PDF_DECODED })); }
-  catch (e) { if (e?.code === 'ERR_BUFFER_TOO_LARGE') throw tooComplex(); /* fall through */ }
+  try {
+    const z = await import('node:zlib'), input = Buffer.from(bytes), maxOutputLength = Math.max(1, limit);
+    if (strict) {
+      const result = z.inflateSync(input, { info: true, maxOutputLength });
+      if (result.engine.bytesWritten !== input.length) throw new PDFStreamError('Malformed PDF Flate stream.');
+      if (result.buffer.byteLength > limit) throw tooComplex();
+      return new Uint8Array(result.buffer);
+    }
+    const result = z.inflateSync(input, { finishFlush: z.constants.Z_SYNC_FLUSH, maxOutputLength });
+    if (result.byteLength > limit) throw tooComplex();
+    return new Uint8Array(result);
+  } catch (e) {
+    if (isHardError(e)) throw e;
+    if (e?.code === 'ERR_BUFFER_TOO_LARGE') throw tooComplex();
+  }
+  if (strict) throw new PDFStreamError('Malformed PDF Flate stream.');
   throw new Error('This PDF uses compression this browser can not open.');
 }
 const latin1 = b => { let s = ''; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode.apply(null, b.subarray(i, i + 8192)); return s; };
@@ -311,12 +330,11 @@ async function readPdfObjects(bytes) {
     objs.set(num, o);
   }
   // objects packed in object streams (PDF 1.5 and newer)
-  let decodedSize = 0;
+  const budget = { remaining: MAX_PDF_DECODED };
   for (const [, o] of [...objs]) {
     if (o.dict?.Type?.n !== 'ObjStm' || !o.raw) continue;
     try {
-      const bytes = await decode(o); decodedSize += bytes.byteLength;
-      if (decodedSize > MAX_PDF_DECODED) throw tooComplex();
+      const bytes = await decode(o, budget);
       const data = latin1(bytes);
       const head = data.slice(0, o.dict.First).trim().split(/\s+/).map(Number);
       for (let k = 0; k + 1 < head.length; k += 2) {
@@ -328,13 +346,35 @@ async function readPdfObjects(bytes) {
   return objs;
 }
 const skipWs = (s, i) => { while (' \t\r\n'.includes(s[i])) i++; return i; };
-async function decode(o) {
-  const f = o.dict?.Filter; const fl = Array.isArray(f) ? f.map(x => x.n) : f ? [f.n] : [];
+async function decode(o, budget) {
+  const f = o.dict?.Filter, fl = Array.isArray(f) ? f.map(x => x?.n) : f == null ? [] : [f.n];
+  if (fl.length > MAX_PDF_FILTERS) throw tooComplex();
+  const isASCII85 = name => name === 'ASCII85Decode' || name === 'A85';
+  const isFlate = name => name === 'FlateDecode' || name === 'Fl';
+  // Validate the whole chain before doing any expansion.
+  for (const name of fl) {
+    if (typeof name !== 'string') throw new PDFStreamError('Malformed PDF filter chain.');
+    if (!isASCII85(name) && !isFlate(name)) throw new Error('unsupported filter ' + name);
+  }
+  const strict = fl.some(isASCII85);
   let b = o.raw;
   if (b.byteLength > MAX_PDF_DECODED) throw tooComplex();
+  const charge = data => {
+    if (data.byteLength > budget.remaining) throw tooComplex();
+    budget.remaining -= data.byteLength;
+  };
+  if (!fl.length) charge(b);
   for (const name of fl) {
-    if (name === 'FlateDecode' || name === 'Fl') b = await inflate(b);
-    else throw new Error('unsupported filter ' + name);
+    if (isASCII85(name)) {
+      try { b = decodePDFASCII85(b, budget.remaining); }
+      catch (e) {
+        if (e instanceof ASCII85LimitError) throw tooComplex();
+        throw new PDFStreamError('Malformed PDF ASCII85 stream.');
+      }
+    } else b = await inflate(b, budget.remaining, strict);
+    // Charge all intermediate outputs, not just the final stream, against
+    // the same aggregate page/object-stream budget.
+    charge(b);
   }
   return b;
 }
@@ -363,13 +403,9 @@ export async function importPDFVector(buf) {
   if (!Number.isFinite(userUnit) || userUnit <= 0 || !Number.isFinite(rotate) || rotate % 90 !== 0) throw badCoordinate();
   const ptToMM = MM_PER_PT * userUnit, rotation = ((rotate % 360) + 360) % 360;
   const lines = [];
-  let painted = 0, ops = 0, pointCount = 0, workPoints = 0, decodedBytes = 0;
-  const decoded = async o => {
-    const data = await decode(o);
-    decodedBytes += data.byteLength;
-    if (decodedBytes > MAX_PDF_DECODED) throw tooComplex();
-    return latin1(data);
-  };
+  let painted = 0, ops = 0, pointCount = 0, workPoints = 0;
+  const decodeBudget = { remaining: MAX_PDF_DECODED };
+  const decoded = async o => latin1(await decode(o, decodeBudget));
   const run = async (data, res, m0, depth, white0 = false) => {
     if (depth > 6) return;
     const xo = get(res?.XObject) || {};
