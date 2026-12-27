@@ -45,7 +45,11 @@ globalThis.Worker = class {
 };
 const errors = [];
 w.addEventListener('error', e => errors.push(e.message));
+w.localStorage.setItem('laser-dashboard-mode', 'workshop');
+w.localStorage.setItem('old-personal-data', 'should be deleted');
 await import(pathToFileURL(pub + 'app.js').href);
+assert.equal(w.localStorage.getItem('laser-dashboard-mode'), 'workshop');
+assert.equal(w.localStorage.getItem('old-personal-data'), null);
 const $ = s => w.document.querySelector(s);
 const sleep = ms => new Promise(r => setTimeout(r,ms));
 async function until(fn, label, ms=15000) {
