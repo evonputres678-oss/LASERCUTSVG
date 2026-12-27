@@ -1,0 +1,9 @@
+# Opening drawings and pictures
+
+The drawing readers work locally. They accept ordinary self-contained static SVG, supported ASCII DXF entities and vector drawings from PDF page 1. Import uses finite geometry; invalid coordinates or unsupported/interactive SVG references are reported instead of becoming laser paths. Standard external SVG DTD declarations are stripped before parsing. External resources (including linked images/styles), active SVG content and internal entity declarations must be removed or embedded in an appropriate plain SVG/PNG export. Local fragment references and embedded raster images remain accepted; the vector shape importer still skips unsupported image/text content and does not expand SVG symbol/use references.
+
+To keep imports responsive, the app checks file size before decoding (20 MiB vector files, 32 MiB raster pictures; the existing 5 MB My SVG library limit remains). Drawing readers have bounded geometry/parser work and PDF decompression. Image imports check dimensions (at most 16,384 pixels per side and 64 million pixels in total); PNG headers and explicit SVG display dimensions are checked before decoding, other formats also have post-decode checks. Very large or complex files may need to be simplified, split, or resized.
+
+If a picture cannot be decoded or fails validation, the existing valid design is retained. A slower earlier picture selection cannot overwrite a later selection. This is software validation only, not a guarantee of safe physical laser operation: verify imported dimensions, material, enabled operations and actual geometry in your laser software before running.
+
+Run `node test/import-robustness.mjs` for synthetic malformed and normal SVG/DXF/PDF fixtures and application-level local-file input tests. Image decoder outcomes are controlled with a fixture in the JSDOM test; real browser image decoding or external resource access is not required by the suite.

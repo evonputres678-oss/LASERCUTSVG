@@ -9,6 +9,8 @@ import { CONSTELLATIONS, CONSTELLATION_KEYS, constellationArt } from './core/sta
 import { MATERIALS, toDXF, toGcodePlus, testGrid, focusTest, fitTest, kerfTest, jobStats } from './core/laserjob.js';
 import { copiesResult, splitResult, fitCount } from './core/bedtools.js';
 import { importAny } from './core/importers.js';
+import { checkFileSize, checkImageDimensions, checkSVGImageSize, inspectPictureFile } from './core/image-import.js';
+import { parseSafeSVG } from './core/safe-svg.js';
 import { XORN_STYLES, XORN_SCENES, XORN_TOPS, XMAS_MOTIFS, xornParts } from './core/xmas.js';
 import { TREE2_STYLES, TREE2_STANDS, TREE2_DEFAULTS, FIGURES, XTREE_MOTIFS, tree2Parts, figureParts } from './core/xtrees.js';
 import { STAND_STYLES, STAND_USES, XSTAND_MOTIFS, standParts } from './core/xstands.js';
@@ -715,13 +717,43 @@ if (saved.mode) state.mode = saved.mode;
 if (saved.src && saved.src !== 'image') state.src = saved.src;
 
 // ---------- tabs, modes, view ----------
+const sourceTabs = $$('.tab[data-src]');
+const sourceTabList = sourceTabs[0]?.parentElement;
+function updateSourceTabs(src) {
+  sourceTabs.forEach(t => {
+    const active = t.dataset.src === src;
+    t.classList.toggle('active', active);
+    t.setAttribute('aria-selected', String(active));
+    t.tabIndex = active ? 0 : -1;
+  });
+}
 function setSrc(src) {
   state.src = src;
-  $$('.tab').forEach(t => t.classList.toggle('active', t.dataset.src === src));
+  updateSourceTabs(src);
   $$('.src-pane').forEach(p => p.hidden = p.dataset.pane !== src);
   refreshVisibility(); changed();
 }
-$$('.tab').forEach(t => t.onclick = () => setSrc(t.dataset.src));
+sourceTabs.forEach(t => t.onclick = () => setSrc(t.dataset.src));
+// Manual tab activation: explore choices with arrows without replacing a
+// working preview, then press Enter or Space to select the focused source.
+sourceTabList?.addEventListener('keydown', e => {
+  const idx = sourceTabs.indexOf(e.target);
+  if (idx < 0 || e.altKey || e.ctrlKey || e.metaKey) return;
+  const rtl = document.documentElement.dir === 'rtl';
+  let next;
+  if (e.key === 'ArrowRight') next = idx + (rtl ? -1 : 1);
+  else if (e.key === 'ArrowLeft') next = idx + (rtl ? 1 : -1);
+  else if (e.key === 'Home') next = 0;
+  else if (e.key === 'End') next = sourceTabs.length - 1;
+  else return;
+  e.preventDefault();
+  next = (next + sourceTabs.length) % sourceTabs.length;
+  sourceTabs.forEach((t, i) => t.tabIndex = i === next ? 0 : -1);
+  sourceTabs[next].focus();
+});
+sourceTabList?.addEventListener('focusout', e => {
+  if (!sourceTabList.contains(e.relatedTarget)) updateSourceTabs(state.src);
+});
 function setMode(m) {
   state.mode = m;
   $$('.mode').forEach(b => b.classList.toggle('active', b.dataset.mode === m));
@@ -780,41 +812,72 @@ fileInput.onchange = () => fileInput.files[0] && loadFile(fileInput.files[0]);
 drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
 drop.addEventListener('dragleave', () => drop.classList.remove('over'));
 drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); const f = e.dataTransfer.files[0]; if (f) loadFile(f); });
-window.addEventListener('paste', e => {
+window.addEventListener('paste', async e => {
   const item = [...(e.clipboardData?.items || [])].find(i => i.type.startsWith('image/'));
   if (item && state.src === 'project' && $('#mergeBox').open) { mergeFromFile(item.getAsFile()); return; }
-  if (item) { loadFile(item.getAsFile()); if (state.src !== 'image') setSrc('image'); const cs = document.getElementById('copySteps'); if (cs) cs.hidden = false; }
+  if (item && await loadFile(item.getAsFile())) { if (state.src !== 'image') setSrc('image'); const cs = document.getElementById('copySteps'); if (cs) cs.hidden = false; }
 });
 // DXF, PDF and Silhouette Studio files become SVG first.
 const VEC_EXT = /\.(dxf|pdf|studio3?|gsp)$/i;
 async function convertVector(file) {
+  checkFileSize(file, true);
   const r = await importAny(file.name, await file.arrayBuffer());
   if (r.ok && r.svgText) return { file: new File([r.svgText], file.name.replace(VEC_EXT, '.svg'), { type: 'image/svg+xml' }), notes: r.notes || [] };
   return { message: r.message || 'This file could not be opened.', png: r.previewPng || null };
 }
+let pictureRequest = 0;
+function releasePictureURL(url) {
+  if (typeof url !== 'string' || !url.startsWith('blob:')) return;
+  if ([state.img?.src, state.merge?.img?.src, $('#thumb')?.src, $('#mergeThumb')?.src].includes(url)) return;
+  URL.revokeObjectURL(url);
+}
 async function loadFile(file) {
-  if (VEC_EXT.test(file.name || '')) {
-    try {
+  const request = ++pictureRequest;
+  let url = null, parsed = null, message = '', studioPreview = false;
+  try {
+    if (VEC_EXT.test(file?.name || '')) {
       const c = await convertVector(file);
-      if (c.file) { file = c.file; if (c.notes.length) toast(c.notes.join(' ')); }
+      if (request !== pictureRequest) return false;
+      if (c.file) { file = c.file; message = c.notes.join(' '); }
       else {
-        toast(c.message);
-        if (!c.png) return;
+        if (!c.png) throw new Error(c.message);
+        message = c.message; studioPreview = true;
         file = new File([c.png], file.name.replace(VEC_EXT, '') + '-preview.png', { type: 'image/png' });
-        $('#quality').value = 'hd'; refreshVisibility();
       }
-    } catch (e) { toast(e.message); return; }
-  }
-  if (/svg/i.test(file.type) || /\.svg$/i.test(file.name || '')) addSvgFiles([file], { fromPicture: true });
-  const url = URL.createObjectURL(file);
-  const img = await loadImage(url);
-  state.img = img; state.imgId++; state.imgName = (file.name || 'picture').replace(/\.[^.]+$/, '');
-  $('#thumb').src = url; $('#thumb').hidden = false; $('#dropText').textContent = file.name || 'Pasted picture';
-  if (state.mode === 'photo' && !/photo|jpe?g/i.test(file.type)) { /* keep user's mode */ }
-  changed();
+    }
+    const inspected = await inspectPictureFile(file);
+    if (request !== pictureRequest) return false;
+    if (inspected.svg) {
+      const { source, root } = parseSafeSVG(await file.text());
+      checkSVGImageSize(root);
+      // Geometry that cannot be converted (e.g. a valid SVG containing only
+      // live text or an embedded image) can still use native image tracing.
+      try { parsed = importSVG(source); }
+      catch (e) { if (!/^(?:This SVG only holds|No shapes (?:were|big enough were))/.test(e.message)) throw e; }
+      file = new File([source], file.name || 'picture.svg', { type: 'image/svg+xml' });
+    }
+    if (request !== pictureRequest) return false;
+    url = URL.createObjectURL(file);
+    const img = await loadImage(url);
+    checkImageDimensions(img.naturalWidth, img.naturalHeight);
+    if (request !== pictureRequest) return false;
+    const old = $('#thumb').src;
+    state.img = img; state.imgId++; state.imgName = (file.name || 'picture').replace(/\.[^.]+$/, '');
+    $('#thumb').src = url; $('#thumb').hidden = false; $('#dropText').textContent = file.name || 'Pasted picture';
+    releasePictureURL(old);
+    if (studioPreview) { $('#quality').value = 'hd'; refreshVisibility(); }
+    changed();
+    if (message) toast(message);
+    if (parsed && file.size <= 5e6) addSvgFiles([file], { fromPicture: true, parsed });
+    url = null; // now owned by the thumbnail and decoded image
+    return true;
+  } catch (e) {
+    if (request === pictureRequest) toast(tr(e?.message || 'This picture could not be opened. Try a PNG or JPG.'));
+    return false;
+  } finally { if (url) releasePictureURL(url); }
 }
 function loadImage(url) {
-  return new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = url; });
+  return new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => rej(new Error('This picture could not be opened. Try a PNG or JPG.')); im.src = url; });
 }
 // Background removal and trimming, done once per picture and setting, on a canvas.
 const prepKey = () => `${$('#removeBg').checked ? 'bg' + num('bgTol') : ''}|${$('#trim').checked ? 'trim' : ''}`;
@@ -878,30 +941,55 @@ function grayFrom(img, w, h) {
 state.merge = { img: null, name: '', id: 0 };
 let mergeCache = null;
 function setMergePic(img, name, thumbUrl) {
+  const old = $('#mergeThumb').src;
   state.merge = { img, name, id: state.merge.id + 1 };
   $('#mergeThumb').src = thumbUrl || img.src || ''; $('#mergeThumb').hidden = false;
   $('#mergeName').textContent = name;
+  releasePictureURL(old);
   if (!$('#mergeOn').checked) $('#mergeOn').checked = true;
   $('#mergeBox').open = true;
   refreshVisibility(); changed();
 }
+let mergeRequest = 0;
 async function mergeFromFile(file) {
   if (!file) return;
-  if (VEC_EXT.test(file.name || '') || /\.svg$/i.test(file.name || '') || /svg/i.test(file.type || '')) {
-    try {
-      let text;
-      if (VEC_EXT.test(file.name || '')) { const c = await convertVector(file); if (!c.file) { toast(c.message); return; } text = await c.file.text(); }
-      else text = await file.text();
-      return mergeFromPaths(importSVG(text).d, (file.name || 'My file').replace(/\.[a-z0-9]+$/i, ''));
-    } catch (e) { toast('This file could not be opened: ' + e.message); return; }
-  }
-  const url = URL.createObjectURL(file);
-  try { setMergePic(await loadImage(url), file.name || 'Pasted picture', url); }
-  catch { toast('This picture could not be opened. Try a PNG or JPG.'); }
+  const request = ++mergeRequest;
+  let url = null;
+  try {
+    if (VEC_EXT.test(file.name || '')) {
+      const c = await convertVector(file);
+      if (!c.file) throw new Error(c.message);
+      file = c.file;
+    }
+    const inspected = await inspectPictureFile(file);
+    if (request !== mergeRequest) return;
+    if (inspected.svg) {
+      const r = importSVG(await file.text());
+      if (request !== mergeRequest) return;
+      return await mergeFromPaths(r.d, (file.name || 'My file').replace(/\.[a-z0-9]+$/i, ''), request);
+    }
+    url = URL.createObjectURL(file);
+    const img = await loadImage(url);
+    checkImageDimensions(img.naturalWidth, img.naturalHeight);
+    if (request !== mergeRequest) return;
+    setMergePic(img, file.name || 'Pasted picture', url);
+    url = null;
+  } catch (e) {
+    if (request === mergeRequest) toast(tr(e?.message || 'This picture could not be opened. Try a PNG or JPG.'));
+  } finally { if (url) releasePictureURL(url); }
 }
-async function mergeFromSvg(svg, name) {
+async function mergeFromSvg(svg, name, request = ++mergeRequest) {
   const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
-  setMergePic(await loadImage(url), name, url);
+  try {
+    const img = await loadImage(url);
+    checkImageDimensions(img.naturalWidth, img.naturalHeight);
+    if (request !== mergeRequest) return false;
+    setMergePic(img, name, url);
+    return true;
+  } catch (e) {
+    if (request === mergeRequest) toast(tr(e?.message || 'This picture could not be opened. Try a PNG or JPG.'));
+    return false;
+  } finally { releasePictureURL(url); }
 }
 // grey pixels of the chosen picture, 600 px on the long side
 function mergePic() {
@@ -929,8 +1017,7 @@ async function withMerge(input) {
 async function reuseDesign() {
   const svg = designDrawing(state.result);
   if (!svg) { toast('Make a design first.'); return false; }
-  await mergeFromSvg(svg, 'My design (' + baseName() + ')');
-  return true;
+  return mergeFromSvg(svg, 'My design (' + baseName() + ')');
 }
 function fillMergeMine() {
   const sel = $('#mergeMine'), list = mySvgs();
@@ -938,7 +1025,7 @@ function fillMergeMine() {
 }
 $('#mergeChoose').onclick = () => $('#mergeFile').click();
 $('#mergeFile').onchange = () => { mergeFromFile($('#mergeFile').files[0]); $('#mergeFile').value = ''; };
-$('#mergeUseMain').onclick = () => state.img ? setMergePic(state.img, state.imgName, $('#thumb').src) : toast('Choose a picture on the Picture tab first, or use "Choose a picture" here.');
+$('#mergeUseMain').onclick = () => { if (state.img) { mergeRequest++; setMergePic(state.img, state.imgName, $('#thumb').src); } else toast('Choose a picture on the Picture tab first, or use "Choose a picture" here.'); };
 $('#mergeUseDesign').onclick = () => reuseDesign();
 $('#mergePaste').onclick = async () => {
   try {
@@ -954,10 +1041,10 @@ $('#mergeMine').onchange = () => {
   const it = mySvgs().find(x => x.id === $('#mergeMine').value); if (it) mergeFromPaths(it.d, it.name);
 };
 // black shapes on white, the picture used by "Put my picture in it"
-function mergeFromPaths(d, name) {
+function mergeFromPaths(d, name, request) {
   const ds = Array.isArray(d) ? d : [d], b = bboxOf(ds); if (!b) { toast('This file has no shapes to use.'); return; }
   const p = Math.max(b.w, b.h) * 0.04;
-  mergeFromSvg(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${b.x0 - p} ${b.y0 - p} ${b.w + 2 * p} ${b.h + 2 * p}" width="${Math.round(600 * (b.w + 2 * p) / Math.max(b.w, b.h))}" height="${Math.round(600 * (b.h + 2 * p) / Math.max(b.w, b.h))}"><rect x="${b.x0 - p}" y="${b.y0 - p}" width="${b.w + 2 * p}" height="${b.h + 2 * p}" fill="#fff"/><path d="${ds.join('')}" fill="#000"/></svg>`, name);
+  return mergeFromSvg(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${b.x0 - p} ${b.y0 - p} ${b.w + 2 * p} ${b.h + 2 * p}" width="${Math.round(600 * (b.w + 2 * p) / Math.max(b.w, b.h))}" height="${Math.round(600 * (b.h + 2 * p) / Math.max(b.w, b.h))}"><rect x="${b.x0 - p}" y="${b.y0 - p}" width="${b.w + 2 * p}" height="${b.h + 2 * p}" fill="#fff"/><path d="${ds.join('')}" fill="#000"/></svg>`, name, request);
 }
 $('#reuseDesign').onclick = async () => {
   $('#moreDl').open = false;
@@ -1906,9 +1993,10 @@ async function saveFile(name, text, type = 'image/svg+xml') {
 }
 function toast(msg) {
   let t = document.getElementById('toast');
-  if (!t) { t = document.createElement('div'); t.id = 'toast'; }
+  if (!t) { t = document.createElement('div'); t.id = 'toast'; t.setAttribute('role', 'status'); t.setAttribute('aria-live', 'polite'); t.setAttribute('aria-atomic', 'true'); }
   const host = document.querySelector('dialog[open]') || document.body; if (t.parentNode !== host) host.append(t); // over the shape window when it is open
-  t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 4000);
+  t.textContent = msg; t.classList.add('show'); clearTimeout(t._h);
+  t._h = setTimeout(() => { t.classList.remove('show'); t.textContent = ''; }, 4000);
 }
 const finalSvg = (svg) => state.result.photoUrl ? svg.replaceAll('__PHOTO__', state.result.photoUrl) : svg;
 // ---------- facts under the design: size in mm and cm, starting laser settings, WhatsApp order ----------
@@ -2088,7 +2176,7 @@ $('#driveOpen').onclick = () => driveDo('#driveOpen', async () => {
   const got = await pickFromDrive(); if (!got.length) return;
   const svgs = got.filter(g => /svg/i.test(g.type) || /\.svg$/i.test(g.name)), pics = got.filter(g => !svgs.includes(g));
   if (svgs.length) await addSvgFiles(svgs.map(g => new File([g.blob], /\.svg$/i.test(g.name) ? g.name : g.name + '.svg', { type: 'image/svg+xml' })));
-  if (pics.length) { setSrc('image'); await loadFile(new File([pics[0].blob], pics[0].name, { type: pics[0].type })); }
+  if (pics.length && await loadFile(new File([pics[0].blob], pics[0].name, { type: pics[0].type }))) setSrc('image');
 });
 $('#driveMine').onclick = () => driveDo('#driveMine', async () => {
   const list = mySvgs(); if (!list.length) { toast('My SVG files is empty.'); return; }
@@ -3595,7 +3683,7 @@ $('#pasteGo').onclick = async () => {
     const items = await navigator.clipboard.read();
     for (const it of items) {
       const type = it.types.find(t => t.startsWith('image/'));
-      if (type) { const b = await it.getType(type); await loadFile(new File([b], 'Pasted picture', { type })); $('#copySteps').hidden = false; $('#pinNote').textContent = 'Got it. Pick a look below to change how it is made.'; return; }
+      if (type) { const b = await it.getType(type); if (!await loadFile(new File([b], 'Pasted picture', { type }))) return; $('#copySteps').hidden = false; $('#pinNote').textContent = 'Got it. Pick a look below to change how it is made.'; return; }
     }
     $('#pinNote').textContent = 'No picture found on the clipboard. Take a screenshot first, then press Paste screenshot again.';
   } catch { $('#pinNote').textContent = 'The browser did not allow reading the clipboard here. Click the picture box above and press Ctrl+V (or Cmd+V on a Mac).'; }
@@ -3609,7 +3697,7 @@ async function pickLinked(u, btn) {
     const j = await api('api/fetch-image', { url: u });
     if (j.svg) {
       const name = /\.svg$/i.test(j.name || '') ? j.name : 'design.svg';
-      await loadFile(new File([j.svg], name, { type: 'image/svg+xml' }));
+      if (!await loadFile(new File([j.svg], name, { type: 'image/svg+xml' }))) return;
       if (state.src !== 'image') setSrc('image');
       copyNote('Opened the SVG file itself, so its shapes come in exactly.');
     } else {
@@ -3925,26 +4013,26 @@ $$('#quick [data-fonts]').forEach(b => b.onclick = () => openFontPicker(lastFont
 dlg.addEventListener('dragover', e => { e.preventDefault(); dlg.classList.add('over'); });
 dlg.addEventListener('dragleave', e => { if (e.target === dlg) dlg.classList.remove('over'); });
 dlg.addEventListener('drop', e => { e.preventDefault(); dlg.classList.remove('over'); if (e.dataTransfer.files.length) addSvgFiles([...e.dataTransfer.files]); });
-async function addSvgFiles(files, { fromPicture = false } = {}) {
+async function addSvgFiles(files, { fromPicture = false, parsed = null } = {}) {
   const list = mySvgs(), added = [], problems = [];
   for (let f of files) {
     if (VEC_EXT.test(f.name || '')) {
-      try { const c = await convertVector(f); if (!c.file) { problems.push(c.message); continue; } f = c.file; }
-      catch (e) { problems.push(`${f.name}: ${e.message}`); continue; }
+      try { const c = await convertVector(f); if (!c.file) { problems.push(tr(c.message)); continue; } f = c.file; }
+      catch (e) { problems.push(`${f.name}: ${tr(e.message)}`); continue; }
     }
     if (!/\.svg$/i.test(f.name || '') && !/svg/i.test(f.type)) { problems.push(`${f.name} is not an SVG, DXF, PDF or Silhouette file`); continue; }
     if (f.size > 5e6) { problems.push(`${f.name} is over 5 MB`); continue; }
-    const text = await f.text();
     try {
-      let r = importSVG(text);
-      if (JSON.stringify(r.d).length > 250000) r = importSVG(text, { tol: 0.3 });
+      let r = parsed || importSVG(await f.text());
+      if (JSON.stringify(r.d).length > 250000) r = importSVG(r.source, { tol: 0.3 });
+      const text = r.source;
       const it = {
         id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
         name: (f.name || 'my shape').replace(/\.svg$/i, '').slice(0, 40), d: r.d, lines: 'shapes', hasLines: r.hasLines,
         raw: text.length < 200000 ? text : null, when: new Date().toLocaleDateString(), note: r.notes.join('; '),
       };
       list.unshift(it); added.push(it);
-    } catch (e) { problems.push(`${f.name}: ${e.message}`); }
+    } catch (e) { problems.push(`${f.name}: ${tr(e.message)}`); }
   }
   if (added.length && !saveSvgs(list)) {
     for (const it of added) it.raw = null;          // try again without the original files

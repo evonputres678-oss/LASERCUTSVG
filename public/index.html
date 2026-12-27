@@ -114,15 +114,15 @@
   <aside class="panel" id="panel">
     <!-- 1. Source -->
     <section class="card">
-      <h2><span class="num">1</span> Start from</h2>
-      <div class="tabs" role="tablist">
-        <button class="tab active" data-src="image" role="tab">Picture</button>
-        <button class="tab" data-src="text" role="tab">Name &amp; shapes</button>
-        <button class="tab" data-src="idea" role="tab">Idea (AI)</button>
-        <button class="tab" data-src="project" role="tab">Projects</button>
+      <h2 id="sourceHead"><span class="num">1</span> Start from</h2>
+      <div class="tabs" role="tablist" aria-labelledby="sourceHead">
+        <button class="tab active" type="button" id="sourceTab-image" data-src="image" role="tab" aria-selected="true" aria-controls="sourcePane-image" tabindex="0">Picture</button>
+        <button class="tab" type="button" id="sourceTab-text" data-src="text" role="tab" aria-selected="false" aria-controls="sourcePane-text" tabindex="-1">Name &amp; shapes</button>
+        <button class="tab" type="button" id="sourceTab-idea" data-src="idea" role="tab" aria-selected="false" aria-controls="sourcePane-idea" tabindex="-1">Idea (AI)</button>
+        <button class="tab" type="button" id="sourceTab-project" data-src="project" role="tab" aria-selected="false" aria-controls="sourcePane-project" tabindex="-1">Projects</button>
       </div>
 
-      <div class="src-pane" data-pane="image">
+      <div class="src-pane" id="sourcePane-image" data-pane="image" role="tabpanel" aria-labelledby="sourceTab-image">
         <label class="drop" id="drop">
           <input type="file" id="file" accept="image/*,.svg,.dxf,.pdf,.studio,.studio3" hidden>
           <span id="dropText">Drop a picture here, paste it, or <u>choose a file</u></span>
@@ -163,7 +163,7 @@
         <p class="hint" id="redrawNote">AI looks at your picture and redraws it in clean black and white, which cuts much better than a busy photo.</p>
       </div>
 
-      <div class="src-pane" data-pane="text" hidden>
+      <div class="src-pane" id="sourcePane-text" data-pane="text" role="tabpanel" aria-labelledby="sourceTab-text" hidden>
         <label>Language <select id="lang" class="lang-list"></select></label>
         <div id="lines"></div>
         <div class="row">
@@ -195,7 +195,7 @@
         <p class="hint">Crosses of the Church of the East and other faiths, Rabban Hormizd, Alqosh, Lalish and more. Add your own SVG files to use them the same way.</p>
       </div>
 
-      <div class="src-pane" data-pane="idea" hidden>
+      <div class="src-pane" id="sourcePane-idea" data-pane="idea" role="tabpanel" aria-labelledby="sourceTab-idea" hidden>
         <label>Describe the design
           <textarea id="prompt" rows="3" placeholder="e.g. a dove with an olive branch, or a church with a cross, or a tooth with a smile" maxlength="300"></textarea>
         </label>
@@ -239,7 +239,7 @@
         </div>
       </div>
 
-      <div class="src-pane" data-pane="project" hidden>
+      <div class="src-pane" id="sourcePane-project" data-pane="project" role="tabpanel" aria-labelledby="sourceTab-project" hidden>
         <p class="sub">Open the ready designs, pick an occasion, or choose a project below.</p>
         <button type="button" class="primary" id="openGallery">Ready designs</button>
         <details class="evwrap">
@@ -2367,6 +2367,7 @@ Alqosh</textarea>
   </div>
 </template>
 
+<div id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
 <script type="module" src="app.js"></script>
 <script type="module" src="ui.js"></script>
 <script type="module" src="dashboard.js"></script>

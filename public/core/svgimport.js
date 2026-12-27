@@ -1,27 +1,50 @@
+import { parseSafeSVG, SVG_NS } from './safe-svg.js';
 // Turns any SVG file into a shape for this app: outlines in a 100 x 100 box (y down),
 // in the same form as the built-in shapes, so it can go on names, ornaments, tags and boxes.
 // Filled parts stay filled. Lines with no fill (like red cut lines) become outlines with holes,
 // or, if asked, thin lines of their own width. Text, pictures and hidden parts are skipped.
 
-const f2 = v => +v.toFixed(2);
+const MAX_SVG_POINTS = 500_000;
+const MAX_SVG_WORK = 20_000_000;
+const tooComplex = () => new Error('This SVG drawing is too complex. Simplify or split it first.');
+const badCoordinate = () => new Error('This SVG contains invalid or non-finite coordinates.');
+const f2 = v => { if (!Number.isFinite(v)) throw badCoordinate(); return +v.toFixed(2); };
 
 // ---------- path data, all commands, absolute or relative ----------
-export function pathToRings(d, tol = 0.25) {
-  const tok = String(d).match(/[MLHVCSQTAZmlhvcsqtaz]|[-+]?(?:\d*\.\d+|\d+\.?)(?:[eE][-+]?\d+)?/g) || [];
+export function pathToRings(d, tol = 0.25, maxPoints = Infinity) {
+  const src = String(d), token = /[MLHVCSQTAZmlhvcsqtaz]|[-+]?(?:\d*\.\d+|\d+\.?)(?:[eE][-+]?\d+)?/g;
+  const strict = Number.isFinite(maxPoints), tok = [];
+  if (strict) {
+    let end = 0;
+    for (const m of src.matchAll(token)) {
+      if (/[^,\s]/.test(src.slice(end, m.index))) throw badCoordinate();
+      tok.push(m[0]); end = m.index + m[0].length;
+      if (tok.length > maxPoints * 8) throw tooComplex();
+    }
+    if (/[^,\s]/.test(src.slice(end)) || (tok.length && !/^[Mm]$/.test(tok[0]))) throw badCoordinate();
+  }
+  const tokens = strict ? tok : (src.match(token) || []);
   const rings = []; let cur = null;
   let i = 0, cmd = '', x = 0, y = 0, sx = 0, sy = 0, lcx = 0, lcy = 0, lq = null, prev = '';
-  const num = () => parseFloat(tok[i++]);
-  const isNum = () => i < tok.length && !/^[A-Za-z]$/.test(tok[i]);
-  const flag = () => { // arc flags may be written together like "0 1" or "01"
-    const t = tok[i];
-    if (/^[01]$/.test(t)) { i++; return +t; }
-    if (/^[01]/.test(t)) { tok[i] = t.slice(1); return +t[0]; }
-    i++; return +t ? 1 : 0;
+  let pointCount = 0;
+  const point = (nx, ny) => {
+    if (!Number.isFinite(nx) || !Number.isFinite(ny)) throw badCoordinate();
+    if (++pointCount > maxPoints) throw tooComplex();
+    return [nx, ny];
   };
-  const start = (nx, ny) => { cur = { pts: [[nx, ny]], closed: false }; rings.push(cur); };
-  const add = (nx, ny) => { if (!cur) start(x, y); cur.pts.push([nx, ny]); };
+  const num = () => { if (!isNum()) throw badCoordinate(); const v = parseFloat(tokens[i++]); if (!Number.isFinite(v)) throw badCoordinate(); return v; };
+  const isNum = () => i < tokens.length && !/^[A-Za-z]$/.test(tokens[i]);
+  const flag = () => { // arc flags may be written together like "0 1" or "01"
+    const t = tokens[i];
+    if (/^[01]$/.test(t)) { i++; return +t; }
+    if (/^[01]/.test(t)) { tokens[i] = t.slice(1); return +t[0]; }
+    throw badCoordinate();
+  };
+  const start = (nx, ny) => { cur = { pts: [point(nx, ny)], closed: false }; rings.push(cur); };
+  const add = (nx, ny) => { if (!cur) start(x, y); cur.pts.push(point(nx, ny)); };
   const cubic = (x1, y1, x2, y2, x3, y3) => {
     const n = Math.max(2, Math.min(64, Math.ceil((Math.hypot(x1 - x, y1 - y) + Math.hypot(x2 - x1, y2 - y1) + Math.hypot(x3 - x2, y3 - y2)) / (tol * 6))));
+    if (!Number.isFinite(n)) throw badCoordinate();
     for (let k = 1; k <= n; k++) {
       const t = k / n, u = 1 - t;
       add(u * u * u * x + 3 * u * u * t * x1 + 3 * u * t * t * x2 + t * t * t * x3, u * u * u * y + 3 * u * u * t * y1 + 3 * u * t * t * y2 + t * t * t * y3);
@@ -44,15 +67,16 @@ export function pathToRings(d, tol = 0.25) {
     let dt = ang((x1p - cxp) / rx, (y1p - cyp) / ry, (-x1p - cxp) / rx, (-y1p - cyp) / ry);
     if (!sweep && dt > 0) dt -= 2 * Math.PI; else if (sweep && dt < 0) dt += 2 * Math.PI;
     const n = Math.max(4, Math.min(96, Math.ceil(Math.abs(dt) * Math.max(rx, ry) / (tol * 3))));
+    if (!Number.isFinite(n)) throw badCoordinate();
     for (let k = 1; k <= n; k++) {
       const t = t1 + dt * k / n;
       add(cx + rx * Math.cos(t) * cp - ry * Math.sin(t) * sp, cy + rx * Math.cos(t) * sp + ry * Math.sin(t) * cp);
     }
   };
-  while (i < tok.length) {
-    if (/^[A-Za-z]$/.test(tok[i])) { cmd = tok[i++]; if (/z/i.test(cmd)) { if (cur) { cur.closed = true; cur = null; } x = sx; y = sy; prev = 'Z'; continue; } }
+  while (i < tokens.length) {
+    if (/^[A-Za-z]$/.test(tokens[i])) { cmd = tokens[i++]; if (/z/i.test(cmd)) { if (cur) { cur.closed = true; cur = null; } x = sx; y = sy; prev = 'Z'; continue; } }
     else if (!cmd) { i++; continue; }
-    if (!isNum()) continue;
+    if (!isNum()) { if (strict) throw badCoordinate(); continue; }
     const rel = cmd === cmd.toLowerCase(), C = cmd.toUpperCase();
     const ox = rel ? x : 0, oy = rel ? y : 0;
     let nx, ny;
@@ -66,7 +90,7 @@ export function pathToRings(d, tol = 0.25) {
       case 'Q': { const a = num() + ox, b = num() + oy; nx = num() + ox; ny = num() + oy; quad(a, b, nx, ny); lq = [a, b]; break; }
       case 'T': { const q = /[QT]/.test(prev) && lq ? [2 * x - lq[0], 2 * y - lq[1]] : [x, y]; nx = num() + ox; ny = num() + oy; quad(q[0], q[1], nx, ny); lq = q; break; }
       case 'A': { const rx = num(), ry = num(), ph = num(), la = flag(), sw = flag(); nx = num() + ox; ny = num() + oy; arc(rx, ry, ph, la, sw, nx, ny); break; }
-      default: i++; continue;
+      default: if (strict) throw badCoordinate(); i++; continue;
     }
     x = nx; y = ny; prev = C;
   }
@@ -80,6 +104,7 @@ function parseTransform(s) {
   if (!s) return m;
   for (const [, fn, args] of s.matchAll(/(\w+)\s*\(([^)]*)\)/g)) {
     const a = (args.match(/[-+]?(?:\d*\.\d+|\d+\.?)(?:[eE][-+]?\d+)?/g) || []).map(Number);
+    if (!a.every(Number.isFinite)) throw badCoordinate();
     let t = null;
     if (fn === 'matrix' && a.length === 6) t = a;
     else if (fn === 'translate') t = [1, 0, 0, 1, a[0] || 0, a[1] || 0];
@@ -89,7 +114,7 @@ function parseTransform(s) {
       t = mul(mul([1, 0, 0, 1, cx, cy], [c, sn, -sn, c, 0, 0]), [1, 0, 0, 1, -cx, -cy]);
     } else if (fn === 'skewX') t = [1, 0, Math.tan((a[0] || 0) * Math.PI / 180), 1, 0, 0];
     else if (fn === 'skewY') t = [1, Math.tan((a[0] || 0) * Math.PI / 180), 0, 1, 0, 0];
-    if (t) m = mul(m, t);
+    if (t) { m = mul(m, t); if (!m.every(Number.isFinite)) throw badCoordinate(); }
   }
   return m;
 }
@@ -131,11 +156,11 @@ const isNone = v => v == null ? false : /^(none|transparent)$/i.test(v.trim());
 const zero = v => v != null && parseFloat(v) === 0;
 
 // ---------- shapes of each element ----------
-const n = (el, a, d = 0) => { const v = parseFloat(el.getAttribute(a)); return Number.isFinite(v) ? v : d; };
+const n = (el, a, d = 0) => { const raw = el.getAttribute(a); if (raw == null || raw === '') return d; const v = parseFloat(raw); if (!Number.isFinite(v)) throw badCoordinate(); return v; };
 function ellipseRing(cx, cy, rx, ry) { const k = Math.max(24, Math.min(120, Math.round(Math.max(rx, ry) * 2))); return { pts: Array.from({ length: k }, (_, i) => [cx + rx * Math.cos(i / k * 2 * Math.PI), cy + ry * Math.sin(i / k * 2 * Math.PI)]), closed: true }; }
 function elementRings(el) {
   switch (el.localName) {
-    case 'path': return pathToRings(el.getAttribute('d') || '');
+    case 'path': return pathToRings(el.getAttribute('d') || '', 0.25, MAX_SVG_POINTS);
     case 'rect': {
       const x = n(el, 'x'), y = n(el, 'y'), w = n(el, 'width'), h = n(el, 'height');
       if (w <= 0 || h <= 0) return [];
@@ -169,8 +194,16 @@ function inside(pt, r) {
 }
 // Sets each ring's direction so the normal fill shows an even-odd result (holes inside outlines, islands in holes).
 function evenOdd(rings) {
+  const areas = rings.map(r => Math.abs(area(r)));
+  let work = 0;
   return rings.map((r, k) => {
-    const p = r[0], depth = rings.reduce((s, o, j) => s + (j !== k && Math.abs(area(o)) > Math.abs(area(r)) && inside(p, o) ? 1 : 0), 0);
+    const p = r[0]; let depth = 0;
+    for (let j = 0; j < rings.length; j++) {
+      if (++work > MAX_SVG_WORK) throw tooComplex();
+      const o = rings[j]; if (j === k || areas[j] <= areas[k]) continue;
+      work += o.length; if (work > MAX_SVG_WORK) throw tooComplex();
+      if (inside(p, o)) depth++;
+    }
     return orient(r, depth % 2 ? -1 : 1);
   });
 }
@@ -178,9 +211,10 @@ function evenOdd(rings) {
 function simplify(pts, tol) {
   if (pts.length < 4) return pts;
   const keep = new Uint8Array(pts.length); keep[0] = keep[pts.length - 1] = 1;
-  const stack = [[0, pts.length - 1]];
+  const stack = [[0, pts.length - 1]]; let work = 0;
   while (stack.length) {
     const [a, b] = stack.pop(); let best = 0, bi = -1;
+    work += b - a; if (work > MAX_SVG_WORK) throw tooComplex();
     const [ax, ay] = pts[a], [bx, by] = pts[b], L = Math.hypot(bx - ax, by - ay);
     for (let i = a + 1; i < b; i++) { const d = L < 1e-6 ? Math.hypot(pts[i][0] - ax, pts[i][1] - ay) : Math.abs((bx - ax) * (ay - pts[i][1]) - (ax - pts[i][0]) * (by - ay)) / L; if (d > best) { best = d; bi = i; } }
     if (best > tol && bi > 0) { keep[bi] = 1; stack.push([a, bi], [bi, b]); }
@@ -188,12 +222,14 @@ function simplify(pts, tol) {
   return pts.filter((_, i) => keep[i]);
 }
 // A line of width w along a list of points, as filled pieces with round joins (all wound the same way).
-function band(pts, w, closed) {
-  const out = [], h = w / 2, P = closed ? pts.concat([pts[0]]) : pts;
+function band(pts, w, closed, maxPoints = MAX_SVG_POINTS) {
+  const out = []; let generated = 0;
+  const push = r => { generated += r.length; if (generated > maxPoints) throw tooComplex(); out.push(r); };
+  const h = w / 2, P = closed ? pts.concat([pts[0]]) : pts;
   for (let i = 0; i + 1 < P.length; i++) {
     const [x0, y0] = P[i], [x1, y1] = P[i + 1], L = Math.hypot(x1 - x0, y1 - y0); if (L < 1e-6) continue;
     const nx = -(y1 - y0) / L * h, ny = (x1 - x0) / L * h;
-    out.push(orient([[x0 + nx, y0 + ny], [x1 + nx, y1 + ny], [x1 - nx, y1 - ny], [x0 - nx, y0 - ny]], 1));
+    push(orient([[x0 + nx, y0 + ny], [x1 + nx, y1 + ny], [x1 - nx, y1 - ny], [x0 - nx, y0 - ny]], 1));
   }
   const N = pts.length, dir = (a, b) => Math.atan2(b[1] - a[1], b[0] - a[0]);
   pts.forEach(([x, y], i) => { // round joins only where the line turns, round ends on open lines
@@ -202,7 +238,7 @@ function band(pts, w, closed) {
       const a = pts[(i - 1 + N) % N], b = pts[(i + 1) % N];
       let t = Math.abs(dir(a, pts[i]) - dir(pts[i], b)); if (t > Math.PI) t = 2 * Math.PI - t; need = t > 0.3;
     }
-    if (need) out.push(orient(Array.from({ length: 10 }, (_, k) => [x + h * Math.cos(k * Math.PI / 5), y + h * Math.sin(k * Math.PI / 5)]), 1));
+    if (need) push(orient(Array.from({ length: 10 }, (_, k) => [x + h * Math.cos(k * Math.PI / 5), y + h * Math.sin(k * Math.PI / 5)]), 1));
   });
   return out;
 }
@@ -211,14 +247,16 @@ const ringD = r => 'M' + r.map(([x, y]) => `${f2(x)} ${f2(y)}`).join('L') + 'Z';
 // ---------- the main step ----------
 // lines: 'shapes' (closed lines become outlines with holes) or 'thin' (every line stays a thin line).
 export function importSVG(text, { lines = 'shapes', tol = 0.06 } = {}) {
-  const doc = new DOMParser().parseFromString(String(text), 'image/svg+xml');
-  const root = doc.documentElement;
-  if (!root || root.localName !== 'svg' || doc.getElementsByTagName('parsererror').length) throw new Error('This does not look like an SVG file.');
+  const { doc, root, source } = parseSafeSVG(text);
   const rules = cssRules(doc);
+  if (rules.length * doc.getElementsByTagName('*').length > MAX_SVG_WORK) throw tooComplex();
   const filled = [], strokes = [], skipped = { text: 0, image: 0 };
   const SKIP = new Set(['defs', 'clipPath', 'mask', 'symbol', 'marker', 'pattern', 'linearGradient', 'radialGradient', 'filter', 'title', 'desc', 'metadata', 'style', 'script', 'foreignObject']);
-  const walk = (el, st, m) => {
+  let pointCount = 0;
+  const walk = (el, st, m, depth = 0) => {
+    if (depth > 128) throw tooComplex();
     for (const c of el.children) {
+      if (c.namespaceURI !== SVG_NS && !(root.namespaceURI == null && c.namespaceURI == null)) continue;
       const name = c.localName;
       if (SKIP.has(name)) continue;
       if (name === 'text') { skipped.text++; continue; }
@@ -226,16 +264,25 @@ export function importSVG(text, { lines = 'shapes', tol = 0.06 } = {}) {
       const s = styleOf(c, st, rules);
       if (s.display === 'none' || s.visibility === 'hidden' || zero(s.opacity)) continue;
       const cm = mul(m, parseTransform(c.getAttribute('transform')));
-      if (name === 'g' || name === 'a' || name === 'svg' || name === 'switch') { walk(c, s, cm); continue; }
+      if (!cm.every(Number.isFinite)) throw badCoordinate();
+      if (name === 'g' || name === 'a' || name === 'svg' || name === 'switch') { walk(c, s, cm, depth + 1); continue; }
       const rings = elementRings(c);
       if (!rings.length) continue;
       const sc = Math.sqrt(Math.abs(cm[0] * cm[3] - cm[1] * cm[2])) || 1;
-      const pts = rings.map(r => ({ pts: r.pts.map(p => apply(cm, p)), closed: r.closed }));
+      if (!Number.isFinite(sc)) throw badCoordinate();
+      const pts = rings.map(r => {
+        pointCount += r.pts.length; if (pointCount > MAX_SVG_POINTS) throw tooComplex();
+        return { pts: r.pts.map(p => { const q = apply(cm, p); if (!q.every(Number.isFinite)) throw badCoordinate(); return q; }), closed: r.closed };
+      });
       const hasFill = !isNone(s.fill ?? 'black') && !zero(s['fill-opacity']) && !['line', 'polyline'].includes(name);
       const hasStroke = s.stroke != null && !isNone(s.stroke) && !zero(s['stroke-width']) && !zero(s['stroke-opacity']);
       if (hasFill) filled.push({ rings: pts.filter(r => r.pts.length > 2).map(r => r.pts), evenodd: /evenodd/i.test(s['fill-rule'] || '') });
-      if (hasStroke) strokes.push(...pts.map(r => ({ ...r, w: (parseFloat(s['stroke-width']) || 1) * sc, wasFilled: hasFill })));
-      else if (!hasFill && name !== 'line') strokes.push(...pts.map(r => ({ ...r, w: sc, wasFilled: false }))); // fill none and no stroke: still a drawn line in a cut file
+      if (hasStroke) {
+        const w = (parseFloat(s['stroke-width']) || 1) * sc;
+        if (!Number.isFinite(w) || w < 0) throw badCoordinate();
+        for (const r of pts) strokes.push({ ...r, w, wasFilled: hasFill });
+      }
+      else if (!hasFill && name !== 'line') for (const r of pts) strokes.push({ ...r, w: sc, wasFilled: false }); // fill none and no stroke: still a drawn line in a cut file
     }
   };
   walk(root, styleOf(root, {}, rules), parseTransform(root.getAttribute('transform')));
@@ -247,29 +294,31 @@ export function importSVG(text, { lines = 'shapes', tol = 0.06 } = {}) {
   for (const r of all) for (const [x, y] of r) { if (x < x0) x0 = x; if (y < y0) y0 = y; if (x > x1) x1 = x; if (y > y1) y1 = y; }
   const span = Math.max(x1 - x0, y1 - y0) || 1, k = 96 / span;
   const ox = 50 - (x0 + x1) / 2 * k, oy = 50 - (y0 + y1) / 2 * k;
+  if (![span, k, ox, oy].every(Number.isFinite)) throw badCoordinate();
   const fit = r => {
-    let p = r.map(([x, y]) => [x * k + ox, y * k + oy]);
+    let p = r.map(([x, y]) => { const q = [x * k + ox, y * k + oy]; if (!q.every(Number.isFinite)) throw badCoordinate(); return q; });
     if (p.length > 2 && Math.hypot(p[0][0] - p[p.length - 1][0], p[0][1] - p[p.length - 1][1]) < 1e-6) p = p.slice(0, -1);
     return simplify(p, tol);
   };
 
-  const ds = [];
+  const ds = []; let rendered = 0;
+  const path = r => { rendered += r.length; if (rendered > MAX_SVG_POINTS) throw tooComplex(); return ringD(r); };
   for (const g of filled) {
     const rs = g.rings.map(fit).filter(r => r.length > 2 && Math.abs(area(r)) > 0.01);
-    if (rs.length) ds.push((g.evenodd ? evenOdd(rs) : rs).map(ringD).join(''));
+    if (rs.length) ds.push((g.evenodd ? evenOdd(rs) : rs).map(path).join(''));
   }
   const closedLines = strokes.filter(r => r.closed && !r.wasFilled && lines === 'shapes').map(r => fit(r.pts)).filter(r => r.length > 2 && Math.abs(area(r)) > 0.01);
-  if (closedLines.length) ds.push(evenOdd(closedLines).map(ringD).join(''));
+  if (closedLines.length) ds.push(evenOdd(closedLines).map(path).join(''));
   for (const r of strokes) {
     if (r.closed && !r.wasFilled && lines === 'shapes') continue;
     const w = Math.max(0.8, r.w * k), p = fit(r.pts);
-    if (p.length > 1) ds.push(band(p, w, r.closed).map(ringD).join(''));
+    if (p.length > 1) ds.push(band(p, w, r.closed, MAX_SVG_POINTS - rendered).map(path).join(''));
   }
   if (!ds.length) throw new Error('No shapes big enough were found in this SVG.');
   const notes = [];
   if (skipped.text) notes.push(`${skipped.text} text item${skipped.text > 1 ? 's were' : ' was'} skipped (turn text into outlines first)`);
   if (skipped.image) notes.push(`${skipped.image} picture${skipped.image > 1 ? 's were' : ' was'} skipped`);
-  return { d: ds, notes, hasLines: strokes.length > 0 };
+  return { d: ds, notes, hasLines: strokes.length > 0, source };
 }
 
 // A small picture of a shape, for lists and the gallery.
